@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Sin GPU: el motor CPU y los kernels emulados con cuda_compat.h.
+  cpu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configurar
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Compilar
+        run: cmake --build build -j 4
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure -j 4
+
+  tsan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configurar
+        run: cmake -S . -B build -DTINYLLM_TSAN=ON
+      - name: Compilar
+        run: cmake --build build -j 4
+      - name: Tests con ThreadSanitizer
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
+        run: ctest --test-dir build --output-on-failure -j 4
+
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: clang-format
+        run: |
+          files=$(git ls-files '*.cpp' '*.h' '*.hpp' '*.cu' '*.cuh')
+          if [ -n "$files" ]; then clang-format --dry-run --Werror $files; fi
