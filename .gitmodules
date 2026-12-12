@@ -1,0 +1,5 @@
+[submodule "third_party/lia-221-2026"]
+	path = third_party/lia-221-2026
+	url = https://github.com/cpjosejesus/lia-221-2026
+	shallow = true
+	branch = concurrency-parallelism
