@@ -1,3 +1,11 @@
 tinyllm_add_test(test_infra infra/test_smoke_kernel.cu LIBS course_compat)
 tinyllm_add_test(test_pretokenize tokenizer/test_pretokenize.cpp LIBS tinyllm_tokenizer)
 tinyllm_add_test(test_bpe_count tokenizer/test_bpe_count.cpp LIBS tinyllm_tokenizer)
+
+# Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME python.clean_corpus
+           COMMAND ${Python3_EXECUTABLE} -m unittest -v test_clean_corpus
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
+endif()
