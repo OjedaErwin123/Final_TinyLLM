@@ -73,8 +73,12 @@ TEST(Infra, BlockSumMatchesCpu) {
   CHECK(cudaFree(dIn));
   CHECK(cudaFree(dOut));
 
-  // Tolerancia: 128 sumandos de magnitud <= 0.06 en distinto orden; el error de redondeo
-  // en FP32 queda por debajo de 128 * 2^-24 * 0.06 ~ 5e-7. Se usa 1e-5 con margen.
+  // Tolerancia: la CPU suma en orden y la GPU en árbol, así que redondean distinto
+  // (la suma en coma flotante no es asociativa). Cotas de primer orden, con u = 2^-24:
+  //   secuencial:          |error| <= u * sum_k |S_k|          (S_k = sumas parciales)
+  //   árbol de 128 = 2^7:  |error| <= 7 * u * sum_i |x_i|
+  // Con estos datos, la suma de las dos cotas da <= 8e-6 por bloque (el máximo observado
+  // es 3e-7), así que 1e-5 cubre el peor caso.
   const std::vector<float> cpu = blockSumCpu(in, blocks);
   for (int b = 0; b < blocks; ++b) {
     EXPECT_NEAR(gpu[b], cpu[b], 1e-5f) << "bloque " << b;
