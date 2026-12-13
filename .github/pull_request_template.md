@@ -1,6 +1,6 @@
 ## Qué hace
 
-<!-- Un solo tema. Enlaza el issue: "Cierra #N". -->
+<!-- Un solo tema. Enlaza el issue con "Closes #N" (en inglés: GitHub no reconoce "Cierra"). -->
 
 ## Por qué
 
