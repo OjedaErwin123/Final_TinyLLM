@@ -1,2 +1,3 @@
 tinyllm_add_test(test_infra infra/test_smoke_kernel.cu LIBS course_compat)
 tinyllm_add_test(test_pretokenize tokenizer/test_pretokenize.cpp LIBS tinyllm_tokenizer)
+tinyllm_add_test(test_bpe_count tokenizer/test_bpe_count.cpp LIBS tinyllm_tokenizer)
