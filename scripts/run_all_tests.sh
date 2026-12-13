@@ -59,7 +59,8 @@ elif command -v nvcc >/dev/null 2>&1; then
     section "compute-sanitizer"
     for exe in "$ROOT"/build-cuda/tests/test_*; do
       [[ -x "$exe" ]] || continue
-      compute-sanitizer --tool memcheck --error-exitcode 1 "$exe" --gtest_brief=1
+      # --require-cuda-init=no: los tests que son CPU puro no llaman a CUDA, y eso no es un error.
+      compute-sanitizer --tool memcheck --require-cuda-init=no --error-exitcode 1 "$exe" --gtest_brief=1
     done
   fi
 elif [[ "$CUDA_MODE" == "on" ]]; then

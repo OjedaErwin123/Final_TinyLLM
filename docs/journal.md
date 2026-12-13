@@ -57,3 +57,9 @@ enlazan.
   fuera vacío, así que un build con `USE_CUDA=ON` que compilara los `.cu` con g++ también lo
   habría pasado. Se reemplazó por `BackendMatchesCompiler`, que exige `"GPU (nvcc)"` con nvcc y
   `"CPU emulation (threads)"` con g++.
+- **Segundo fallo, al volver a correr:** las tres suites pasaron, pero `compute-sanitizer` salió con
+  código 255 en `test_bpe_count` (`Target application terminated before first instrumented API
+  call`): ese test es CPU puro y nunca llama a CUDA, y por defecto el sanitizer lo cuenta como
+  error. Como recorre los `test_*` en orden alfabético, `test_infra` no llegó a sanitizarse.
+  Arreglo: `--require-cuda-init=no`. Comprobado a mano en Colab sobre `test_bpe_count` (sin
+  error) y `test_infra` (0 errores).
