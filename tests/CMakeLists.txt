@@ -1,6 +1,7 @@
 tinyllm_add_test(test_infra infra/test_smoke_kernel.cu LIBS course_compat)
 tinyllm_add_test(test_pretokenize tokenizer/test_pretokenize.cpp LIBS tinyllm_tokenizer)
 tinyllm_add_test(test_bpe_count tokenizer/test_bpe_count.cpp LIBS tinyllm_tokenizer)
+tinyllm_add_test(test_bpe_merge tokenizer/test_bpe_merge.cpp LIBS tinyllm_tokenizer)
 
 # Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
 find_package(Python3 COMPONENTS Interpreter)
