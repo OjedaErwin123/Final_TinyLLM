@@ -1,0 +1,2 @@
+add_executable(tinyllm_bpe tinyllm_bpe.cpp)
+target_link_libraries(tinyllm_bpe PRIVATE tinyllm_tokenizer tinyllm_warnings)

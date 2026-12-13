@@ -52,6 +52,7 @@ target_compile_options(tinyllm_warnings INTERFACE
   $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion>)
 
 add_subdirectory(src)
+add_subdirectory(apps)
 
 if(TINYLLM_BUILD_TESTS)
   enable_testing()
