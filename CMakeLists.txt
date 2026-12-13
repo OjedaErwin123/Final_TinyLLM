@@ -51,6 +51,8 @@ add_library(tinyllm_warnings INTERFACE)
 target_compile_options(tinyllm_warnings INTERFACE
   $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion>)
 
+add_subdirectory(src)
+
 if(TINYLLM_BUILD_TESTS)
   enable_testing()
   include(FetchContent)
