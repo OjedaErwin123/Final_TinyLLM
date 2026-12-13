@@ -25,14 +25,25 @@ done
 
 section() { printf '\n==== %s ====\n' "$1"; }
 
+# ThreadSanitizer reserva regiones fijas del espacio de direcciones para su memoria sombra.
+# Con kernels recientes (más bits de ASLR) una biblioteca puede caer dentro de ellas y TSan
+# aborta con "unexpected memory mapping" antes de correr nada (pasa en Colab). setarch -R
+# desactiva la aleatorización solo para este proceso y sus hijos. Ver docs/journal.md.
+NO_ASLR=()
+if command -v setarch >/dev/null 2>&1 && setarch "$(uname -m)" -R true 2>/dev/null; then
+  NO_ASLR=(setarch "$(uname -m)" -R)
+fi
+
 run_suite() {
   local name="$1"; shift
   local dir="$ROOT/build-$name"
+  local runner=()
+  [[ "$name" == "tsan" ]] && runner=("${NO_ASLR[@]}")
   section "$name: configurar y compilar"
   cmake -S "$ROOT" -B "$dir" "$@" "${EXTRA_CMAKE_ARGS[@]}"
   cmake --build "$dir" -j "$JOBS"
   section "$name: tests"
-  ctest --test-dir "$dir" --output-on-failure -j "$JOBS"
+  "${runner[@]}" ctest --test-dir "$dir" --output-on-failure -j "$JOBS"
 }
 
 git submodule update --init --recursive

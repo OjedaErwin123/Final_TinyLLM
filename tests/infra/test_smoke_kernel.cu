@@ -48,8 +48,14 @@ std::vector<float> blockSumCpu(const std::vector<float>& in, int blocks) {
 
 }  // namespace
 
-TEST(Infra, BackendIsReported) {
-  EXPECT_STRNE(CUDA_BACKEND, "");
+// Con nvcc los kernels tienen que correr en la GPU de verdad, no en la emulación. Sin esto,
+// un build con USE_CUDA=ON que por error compilara los .cu con g++ pasaría todos los tests.
+TEST(Infra, BackendMatchesCompiler) {
+#ifdef __CUDACC__
+  EXPECT_STREQ(CUDA_BACKEND, "GPU (nvcc)");
+#else
+  EXPECT_STREQ(CUDA_BACKEND, "CPU emulation (threads)");
+#endif
 }
 
 TEST(Infra, BlockSumMatchesCpu) {
