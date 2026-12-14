@@ -7,6 +7,7 @@ tinyllm_add_test(test_tokenizer tokenizer/test_tokenizer.cpp LIBS tinyllm_tokeni
 target_compile_definitions(test_tokenizer PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 tinyllm_add_test(test_weights engine/test_weights.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_cpu_ops engine/test_cpu_ops.cpp LIBS tinyllm_engine)
+tinyllm_add_test(test_causal_conv engine/test_causal_conv.cpp LIBS tinyllm_engine)
 
 # Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
 find_package(Python3 COMPONENTS Interpreter)
