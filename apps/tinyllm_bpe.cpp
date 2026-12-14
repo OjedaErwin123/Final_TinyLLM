@@ -1,35 +1,46 @@
-// tinyllm_bpe: entrena el tokenizer BPE en CPU y escribe el archivo de merges.
+// tinyllm_bpe: tokenizer BPE en CPU.
 //
-//   tinyllm_bpe train <corpus.txt> [--merges N] -o <tokenizer.txt>
+//   tinyllm_bpe train  <corpus.txt> [--merges N] -o <tokenizer.txt>
+//   tinyllm_bpe encode <corpus.txt> -t <tokenizer.txt> --out-dir <dir> [--val-frac F]
 //
-// Imprime el tiempo total y por merge (base de S6), la compresión lograda y los primeros merges.
+// train:  entrena e imprime el tiempo total y por merge (base de S6), la compresión y los
+//         primeros merges.
+// encode: codifica el corpus, comprueba que decode(encode(x)) == x y escribe <dir>/train.bin y
+//         <dir>/val.bin (uint16 little-endian, lo que lee train.py).
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "tokenizer/bpe_train.h"
+#include "tokenizer/tokenizer.h"
 
 namespace tk = tinyllm::tokenizer;
 
 namespace {
 
 int usage() {
-  std::cerr << "uso: tinyllm_bpe train <corpus.txt> [--merges N] -o <tokenizer.txt>\n";
+  std::cerr << "uso: tinyllm_bpe train  <corpus.txt> [--merges N] -o <tokenizer.txt>\n"
+               "     tinyllm_bpe encode <corpus.txt> -t <tokenizer.txt> --out-dir <dir>"
+               " [--val-frac F]\n";
   return 2;
 }
 
+std::string readFile(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error("no se pudo abrir " + path);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
 int train(const std::string& corpusPath, std::size_t numMerges, const std::string& outPath) {
-  std::ifstream in(corpusPath, std::ios::binary);
-  if (!in) {
-    std::cerr << "no se pudo abrir " << corpusPath << '\n';
-    return 1;
-  }
-  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const std::string text = readFile(corpusPath);
 
   const auto t0 = std::chrono::steady_clock::now();
   const tk::TrainResult result = tk::trainBpe(text, numMerges);
@@ -62,26 +73,66 @@ int train(const std::string& corpusPath, std::size_t numMerges, const std::strin
   return 0;
 }
 
+int encode(const std::string& corpusPath, const std::string& tokenizerPath,
+           const std::string& outDir, double valFraction) {
+  const std::string text = readFile(corpusPath);
+  const tk::Tokenizer tok = tk::Tokenizer::load(tokenizerPath);
+
+  const auto t0 = std::chrono::steady_clock::now();
+  const std::vector<std::uint16_t> tokens = tok.encode(text);
+  const auto t1 = std::chrono::steady_clock::now();
+  if (tok.decode(tokens) != text) {
+    std::cerr << "error: decode(encode(corpus)) no devuelve el corpus\n";
+    return 1;
+  }
+
+  const tk::Split split = tk::splitTrainVal(tokens, valFraction);
+  tk::writeTokens(outDir + "/train.bin", split.train);
+  tk::writeTokens(outDir + "/val.bin", split.val);
+
+  std::printf("tokenizer   %s (vocabulario %zu)\n", tokenizerPath.c_str(), tok.vocabSize());
+  std::printf("tokens      %zu  -> %.3f bytes/token\n", tokens.size(),
+              static_cast<double>(text.size()) / static_cast<double>(tokens.size()));
+  std::printf("encode      %.3f s, decode(encode(x)) == x\n",
+              std::chrono::duration<double>(t1 - t0).count());
+  std::printf("train.bin   %zu tokens\n", split.train.size());
+  std::printf("val.bin     %zu tokens (%.1f %%)\n", split.val.size(), 100.0 * valFraction);
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 3 || std::string(argv[1]) != "train") return usage();
+  if (argc < 3) return usage();
+  const std::string command = argv[1];
   const std::string corpus = argv[2];
   std::size_t numMerges = 768;
+  double valFraction = 0.1;
   std::string outPath;
+  std::string tokenizerPath;
+  std::string outDir;
   for (int i = 3; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--merges" && i + 1 < argc) {
       numMerges = std::strtoul(argv[++i], nullptr, 10);
     } else if (arg == "-o" && i + 1 < argc) {
       outPath = argv[++i];
+    } else if (arg == "-t" && i + 1 < argc) {
+      tokenizerPath = argv[++i];
+    } else if (arg == "--out-dir" && i + 1 < argc) {
+      outDir = argv[++i];
+    } else if (arg == "--val-frac" && i + 1 < argc) {
+      valFraction = std::strtod(argv[++i], nullptr);
     } else {
       return usage();
     }
   }
-  if (outPath.empty()) return usage();
   try {
-    return train(corpus, numMerges, outPath);
+    if (command == "train" && !outPath.empty()) return train(corpus, numMerges, outPath);
+    if (command == "encode" && !tokenizerPath.empty() && !outDir.empty()) {
+      return encode(corpus, tokenizerPath, outDir, valFraction);
+    }
+    return usage();
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << '\n';
     return 1;

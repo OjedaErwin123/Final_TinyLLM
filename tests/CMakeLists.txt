@@ -3,6 +3,8 @@ tinyllm_add_test(test_pretokenize tokenizer/test_pretokenize.cpp LIBS tinyllm_to
 tinyllm_add_test(test_bpe_count tokenizer/test_bpe_count.cpp LIBS tinyllm_tokenizer)
 tinyllm_add_test(test_bpe_merge tokenizer/test_bpe_merge.cpp LIBS tinyllm_tokenizer)
 tinyllm_add_test(test_bpe_train tokenizer/test_bpe_train.cpp LIBS tinyllm_tokenizer)
+tinyllm_add_test(test_tokenizer tokenizer/test_tokenizer.cpp LIBS tinyllm_tokenizer)
+target_compile_definitions(test_tokenizer PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 
 # Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
 find_package(Python3 COMPONENTS Interpreter)

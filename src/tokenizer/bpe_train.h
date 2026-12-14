@@ -47,7 +47,8 @@ TrainResult trainBpe(std::string_view text, std::size_t numMerges);
 // Bytes de cada token: 0..255 son los bytes; 256 + r es la concatenación de su merge.
 std::vector<std::string> buildVocab(const std::vector<Merge>& merges);
 
-// "a\n" -> "a\\n"; bytes no imprimibles como \xNN. Para el comentario del archivo.
+// Para el comentario del archivo: "a\n" -> "a\\n"; los bytes no imprimibles y los de un carácter
+// UTF-8 incompleto se escriben como \xNN. El resultado siempre es UTF-8 válido.
 std::string escapeBytes(std::string_view bytes);
 
 void writeMerges(std::ostream& out, const std::vector<Merge>& merges);

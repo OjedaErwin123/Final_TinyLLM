@@ -46,22 +46,57 @@ std::vector<std::string> buildVocab(const std::vector<Merge>& merges) {
   return vocab;
 }
 
+namespace {
+
+// Largo de la secuencia UTF-8 válida y completa que empieza en bytes[i], o 0 si no hay una.
+// Un token BPE puede ser medio carácter (por ejemplo, solo "\xC3" de una "á"): esos bytes
+// sueltos se escapan, para que el archivo de merges sea siempre UTF-8 válido.
+std::size_t utf8SequenceAt(std::string_view bytes, std::size_t i) {
+  const auto lead = static_cast<unsigned char>(bytes[i]);
+  std::size_t len = 0;
+  if (lead >= 0xC2 && lead <= 0xDF) {
+    len = 2;
+  } else if (lead >= 0xE0 && lead <= 0xEF) {
+    len = 3;
+  } else if (lead >= 0xF0 && lead <= 0xF4) {
+    len = 4;
+  } else {
+    return 0;  // continuación suelta, o byte que no puede iniciar un carácter
+  }
+  if (i + len > bytes.size()) return 0;
+  for (std::size_t k = 1; k < len; ++k) {
+    if ((static_cast<unsigned char>(bytes[i + k]) & 0xC0u) != 0x80u) return 0;
+  }
+  return len;
+}
+
+}  // namespace
+
 std::string escapeBytes(std::string_view bytes) {
   std::string out;
-  for (char c : bytes) {
+  for (std::size_t i = 0; i < bytes.size();) {
+    const char c = bytes[i];
     const auto b = static_cast<unsigned char>(c);
+    if (b >= 0x80) {
+      if (const std::size_t len = utf8SequenceAt(bytes, i)) {
+        out.append(bytes.substr(i, len));  // carácter completo: se ve bien en un editor
+        i += len;
+        continue;
+      }
+    }
     if (c == '\n') {
       out += "\\n";
     } else if (c == '"' || c == '\\') {
       out += '\\';
       out += c;
-    } else if (b < 0x20 || b == 0x7F) {
+    } else if (b < 0x20 || b >= 0x7F) {
       char buf[5];
       std::snprintf(buf, sizeof buf, "\\x%02X", b);
       out += buf;
     } else {
-      out += c;  // ASCII imprimible o bytes UTF-8, que se ven bien en un editor
+      out += c;
     }
+    ++i;
   }
   return out;
 }
