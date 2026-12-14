@@ -134,3 +134,37 @@ TEST(BpeTrain, ArchivoInvalidoSeRechaza) {
   rejects("tinyllm-bpe 1 1\n97 98 99\n");  // sobra un número
   rejects("tinyllm-bpe 1 769\n");          // vocabulario > 1024
 }
+
+// Un token BPE puede ser medio carácter: el comentario tiene que escapar esos bytes sueltos
+// para que el archivo de merges sea UTF-8 válido (lo lee Python y lo muestra GitHub).
+TEST(BpeTrain, EscapaUtf8Incompleto) {
+  EXPECT_EQ(tk::escapeBytes("\x80\x94"), "\\x80\\x94");  // "—" sin su primer byte
+  EXPECT_EQ(tk::escapeBytes(" \xC2"), " \\xC2");         // "¿" sin su segundo byte
+  EXPECT_EQ(tk::escapeBytes("\xC3\xB1\xC3"), "ñ\\xC3");  // un carácter completo y uno a medias
+  EXPECT_EQ(tk::escapeBytes("—€😀"), "—€😀");            // 3, 3 y 4 bytes completos
+  EXPECT_EQ(tk::escapeBytes("\xC0\xAF"), "\\xC0\\xAF");  // 0xC0 nunca inicia un carácter válido
+}
+
+TEST(BpeTrain, ArchivoDeMergesEsUtf8Valido) {
+  const auto isValidUtf8 = [](const std::string& s) {
+    for (std::size_t i = 0; i < s.size();) {
+      const auto b = static_cast<unsigned char>(s[i]);
+      std::size_t len = b < 0x80                 ? 1
+                        : b >= 0xC2 && b <= 0xDF ? 2
+                        : b >= 0xE0 && b <= 0xEF ? 3
+                        : b >= 0xF0 && b <= 0xF4 ? 4
+                                                 : 0;
+      if (len == 0 || i + len > s.size()) return false;
+      for (std::size_t k = 1; k < len; ++k) {
+        if ((static_cast<unsigned char>(s[i + k]) & 0xC0u) != 0x80u) return false;
+      }
+      i += len;
+    }
+    return true;
+  };
+  // Merges que crean tokens con UTF-8 incompleto: "\xE2\x80" y luego "\xE2\x80" + "\x94".
+  std::stringstream file;
+  tk::writeMerges(file, {{0xE2, 0x80}, {256, 0x94}, {' ', 0xC2}});
+  EXPECT_TRUE(isValidUtf8(file.str())) << file.str();
+  EXPECT_NE(file.str().find("\"—\""), std::string::npos);  // el carácter completo sí se ve
+}
