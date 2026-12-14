@@ -1,0 +1,94 @@
+{
+  "description": "Modelos que usa el proyecto. Ver docs/models.md. Los hashes son los primeros 16 hex del SHA-256.",
+  "drive_root": "MyDrive/TinyLLM",
+  "models": [
+    {
+      "name": "trained",
+      "source": "ckpt",
+      "export_dir": "export/trained",
+      "config": {"vocab_size": 1024, "d_model": 256, "n_layers": 6, "n_heads": 4, "context": 256, "conv_width": 4, "window": 0},
+      "seed": null,
+      "prompt_lengths": "1,8,32,128,max",
+      "purpose": "Modelo entrenado (EXP-002/003): golden tests, S1, S5, S7 y la demo",
+      "weights_sha256_16": "16baea663e533638",
+      "reference_sha256_16": "2ace0f27ccb4eb67"
+    },
+    {
+      "name": "scale_1024x12",
+      "source": "random",
+      "export_dir": "export/scale_1024x12",
+      "config": {"vocab_size": 1024, "d_model": 1024, "n_layers": 12, "n_heads": 16, "context": 2048, "conv_width": 4, "window": 0},
+      "seed": 0,
+      "prompt_lengths": "1,8,32,128,max",
+      "purpose": "C1: S2, S3 y S4; prefill y decode del modelo más grande",
+      "weights_sha256_16": "70accff6bf36564e",
+      "reference_sha256_16": "87a495708e6ab11f"
+    },
+    {
+      "name": "scale_512x12",
+      "source": "random",
+      "export_dir": "export/scale_512x12",
+      "config": {"vocab_size": 1024, "d_model": 512, "n_layers": 12, "n_heads": 8, "context": 2048, "conv_width": 4, "window": 0},
+      "seed": 0,
+      "prompt_lengths": "1,8,32,128,max",
+      "purpose": "C2: barrido de tamaño (d_model) con 12 capas",
+      "weights_sha256_16": "53a25cc3150e26a0",
+      "reference_sha256_16": "af724304f2cbab78"
+    },
+    {
+      "name": "scale_768x12",
+      "source": "random",
+      "export_dir": "export/scale_768x12",
+      "config": {"vocab_size": 1024, "d_model": 768, "n_layers": 12, "n_heads": 12, "context": 2048, "conv_width": 4, "window": 0},
+      "seed": 0,
+      "prompt_lengths": "1,8,32,128,max",
+      "purpose": "C3: barrido de tamaño (d_model) con 12 capas",
+      "weights_sha256_16": "13ea1fdd1a26c23f",
+      "reference_sha256_16": "b7c7c58f04187df8"
+    },
+    {
+      "name": "scale_1024x6",
+      "source": "random",
+      "export_dir": "export/scale_1024x6",
+      "config": {"vocab_size": 1024, "d_model": 1024, "n_layers": 6, "n_heads": 16, "context": 2048, "conv_width": 4, "window": 0},
+      "seed": 0,
+      "prompt_lengths": "1,8,32,128,max",
+      "purpose": "C4: efecto de la cantidad de capas con d_model 1024",
+      "weights_sha256_16": "ed8f6798497c9ff9",
+      "reference_sha256_16": "00511f195fab783f"
+    },
+    {
+      "name": "scale_1024x12_w128",
+      "source": "random",
+      "export_dir": "export/scale_1024x12_w128",
+      "config": {"vocab_size": 1024, "d_model": 1024, "n_layers": 12, "n_heads": 16, "context": 2048, "conv_width": 4, "window": 128},
+      "seed": 0,
+      "prompt_lengths": "1,8,32,128,max",
+      "purpose": "C5: decode con ventana 128, contra C1",
+      "weights_sha256_16": "1bf02d8c5e64fc62",
+      "reference_sha256_16": "5c94c99c54fc5f5e"
+    },
+    {
+      "name": "test_256x2_w100",
+      "source": "random",
+      "export_dir": "export/test_256x2_w100",
+      "config": {"vocab_size": 1024, "d_model": 256, "n_layers": 2, "n_heads": 4, "context": 512, "conv_width": 4, "window": 100},
+      "seed": 0,
+      "prompt_lengths": "1,8,32,99,100,101,333,max",
+      "purpose": "C6: golden tests de la ventana deslizante (w no múltiplo de ningún tile, prompts en el borde)",
+      "weights_sha256_16": "9a90c2e1abf80a47",
+      "reference_sha256_16": "46d5a21dafc0c637"
+    },
+    {
+      "name": "scale_1024x12_w512",
+      "source": "random",
+      "export_dir": "export/scale_1024x12_w512",
+      "config": {"vocab_size": 1024, "d_model": 1024, "n_layers": 12, "n_heads": 16, "context": 2048, "conv_width": 4, "window": 512},
+      "seed": 0,
+      "prompt_lengths": "1,8,32,128,max",
+      "purpose": "C7: decode con ventana 512; con C1 y C5 muestra que el quiebre se mueve con w",
+      "weights_sha256_16": "d3122c5219b11afc",
+      "reference_sha256_16": "ed93264f9b7d3bac"
+    }
+  ]
+}
