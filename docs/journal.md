@@ -106,3 +106,34 @@ enlazan.
 - **Decisión:** el bucle es el comportamiento conocido de la decodificación greedy en modelos
   chicos (una secuencia muy probable se refuerza a sí misma). Los golden tests siguen usando
   greedy porque es determinista; la demo del servidor usa sampling.
+
+## 2026-12-14 — Export de las configuraciones de escala
+
+- **Afectó:** M2, issue #13 (`notebooks/02_exportar_escala.ipynb`, `configs/models.json`).
+- **Entorno:** Colab con entorno de CPU (Intel Xeon @ 2,20 GHz, 12 GB de RAM), torch 2.14.1+cpu,
+  numpy 2.4.6, repo en `d117977`. `torch.get_num_threads()` devolvió 1.
+- **Síntoma:** en la primera corrida, `export.py` rechazó `--n-layers 12 --n-heads 16` y la celda
+  siguió hasta fallar después, al copiar a Drive, con un `FileNotFoundError` sobre `weights.bin`.
+- **Causa:** dos errores en la celda 5. Los flags se armaban a partir de las claves de la
+  configuración (`n_layers` → `--n-layers`), pero `export.py` usa `--layers` y `--heads`. Y una
+  línea `!comando` ignora el código de salida, así que el bucle no se detuvo en el error. La prueba
+  simulada del notebook cubría las celdas de verificación, pero no la que llama a `export.py`.
+- **Arreglo:** un diccionario `FLAGS` con los nombres reales y `subprocess.run` con un `assert`
+  sobre el código de salida. Los comandos de los 7 modelos se probaron contra el `parse_args()` de
+  `export.py`, más una prueba negativa con los flags viejos (rechazados con código 2).
+- **Resultado:** los 8 modelos pasan tamaño (36 + 4·parámetros), encabezado y hash. El hash de
+  `trained` sigue siendo `16baea663e533638`, y ahora también queda el de su `reference.json`
+  (`2ace0f27ccb4eb67`). Los hashes están en `configs/models.json`; en Drive ocupan unos 5,3 GB.
+- **Ventana:** C1, C5 y C7 tienen el mismo payload (`6e75e3cf0a5cad47`). Los logits del último
+  token son idénticos (Δ = 0 exacto) a los de C1 en todos los prompts con n ≤ w. Con n = 2048
+  difieren: max |Δlogit| = 0,130 con w = 128 y 0,070 con w = 512 (la ventana más chica se aleja
+  más del modelo sin ventana).
+- **Greedy:** con w = 128 y el prompt de 128, los logits son idénticos pero la continuación greedy
+  no: sus 50 tokens ocupan las posiciones 128 a 177, donde la ventana ya recorta. Con w = 512 el
+  mismo prompt da la misma continuación (177 < 512). Con n = 2048 se genera 1 solo token (el
+  contexto se llena) y su argmax no cambió.
+- **Observaciones:**
+  - Los tiempos de la celda 5 (77, 92 y 131 s para C1, C5 y C7, que son el mismo modelo) incluyen la
+    copia a Drive: no son una medición de rendimiento.
+  - Con un solo hilo de torch en este entorno, la línea base de PyTorch en CPU del M9 tiene que
+    fijar `--threads` explícitamente e informarlo.
