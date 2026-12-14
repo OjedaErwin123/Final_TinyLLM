@@ -63,3 +63,46 @@ enlazan.
   error. Como recorre los `test_*` en orden alfabético, `test_infra` no llegó a sanitizarse.
   Arreglo: `--require-cuda-init=no`. Comprobado a mano en Colab sobre `test_bpe_count` (sin
   error) y `test_infra` (0 errores).
+
+## 2026-12-14 — Entrenamiento del modelo: sobreajuste y elección del modelo final
+
+- **Afectó:** M2, issue #12 (`notebooks/01_entrenar_modelo.ipynb`).
+- **Entorno:** Colab T4 (el de la entrada anterior), torch 2.14.1+cu130, numpy 2.4.6, repo en
+  `ba296e5`. `train.bin` y `val.bin` regenerados en Colab con el CLI y verificados por hash
+  (`62c282889b1565e6`, `7f549aa2fcb9723a`).
+- **Síntoma:** con la configuración y el presupuesto por defecto (3000 pasos) la pérdida de
+  validación tocó su mínimo en el paso 750 (3,385) y terminó en 6,206 (perplejidad 496), mientras
+  la de entrenamiento bajaba a 0,31. Las muestras pegaban frases casi literales del libro.
+- **Causa:** ~36 épocas sobre un corpus de 674 774 tokens, con 5,08 M parámetros
+  (≈ 0,13 tokens por parámetro): el modelo memoriza. `train.py` sobrescribe `ckpt.pt` en cada
+  evaluación, así que el mejor modelo de esa corrida no se conservó.
+- **Qué se hizo:** tres experimentos, cada uno con su archivo en `docs/experiments/`:
+  - EXP-001 — la línea base de arriba.
+  - EXP-002 — barrido de `--steps`: el mejor es 1000 (validación 3,337, perplejidad 28,1).
+  - EXP-003 — weight decay a 1000 pasos con 3 semillas: λ = 0,3 mejora un 0,46 % en perplejidad
+    (efecto real con prueba apareada, irrelevante en la práctica); se mantiene λ = 0,1. La regla
+    de decisión fijada antes de correr era una comparación no apareada; queda registrado por qué
+    estaba mal planteada.
+- **Modelo final:** `--steps 1000`, `--weight-decay 0.1`, semilla 1337 (`sweep/steps1000` en
+  Drive). Export en `MyDrive/TinyLLM/export/trained/`:
+
+  | Archivo | Tamaño | SHA-256 (prefijo) |
+  |---|---|---|
+  | `weights.bin` | 20 310 052 B | `16baea663e533638` |
+  | `reference.json` | 107 391 B (5 prompts) | — |
+
+  Reemplaza al export del modelo de 3000 pasos (`weights.bin` `307116a22b6e07e5`). Es el que usan
+  los golden tests del motor (M3).
+- **Muestras** (prompt de 32 tokens de `val.bin`: *"…que pidiese lo que quisiese: que de las
+  paj"*):
+  - 3000 pasos, greedy: *"…le desinteresó con los rigurosos. Oyendo"*, *"aquelmoo"*,
+    *"naturalco enamorado"*: frases del libro pegadas fuera de contexto y palabras rotas.
+  - Final, greedy: *"…— Señor, yo soy yo, que no me ha de dar a la señora Dulcinea del Toboso,
+    que no me ha de dar a la señora Dulcinea del Toboso, que es la que…"*: castellano con la
+    estructura del libro, pero cae en un **bucle de repetición**.
+  - Final, sampling (temperatura 0,8, top-p 0,9): *"…Los cuales, cuando se les ofreció a don
+    Fernando, por no embaraterna de su voluntad…"*: sin bucles, con palabras inventadas
+    plausibles (perplejidad 28).
+- **Decisión:** el bucle es el comportamiento conocido de la decodificación greedy en modelos
+  chicos (una secuencia muy probable se refuerza a sí misma). Los golden tests siguen usando
+  greedy porque es determinista; la demo del servidor usa sampling.
