@@ -21,3 +21,9 @@ add_library(tinyllm_sampling STATIC
   sampling/sampler.cpp)
 target_include_directories(tinyllm_sampling PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_sampling PRIVATE tinyllm_warnings)
+
+add_library(tinyllm_generation STATIC
+  generation/generate.cpp)
+target_include_directories(tinyllm_generation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tinyllm_generation PUBLIC tinyllm_engine tinyllm_sampling
+                      PRIVATE tinyllm_warnings)
