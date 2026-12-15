@@ -3,6 +3,8 @@ tinyllm_add_test(test_gpu_runtime gpu/test_runtime.cu LIBS tinyllm_gpu_runtime)
 tinyllm_add_test(test_gpu_ops_naive gpu/test_ops_naive.cu LIBS tinyllm_gpu tinyllm_engine)
 tinyllm_add_test(test_gpu_attention_naive gpu/test_attention_naive.cu LIBS tinyllm_gpu tinyllm_engine)
 tinyllm_add_test(test_gpu_engine gpu/test_gpu_engine.cpp LIBS tinyllm_gpu)
+tinyllm_add_test(test_bpe_gpu gpu/test_bpe_gpu.cu LIBS tinyllm_gpu tinyllm_tokenizer)
+target_compile_definitions(test_bpe_gpu PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 # El test es .cpp: no ve __CUDACC__, así que el backend esperado se lo dice CMake.
 if(USE_CUDA)
   set(TINYLLM_EXPECTED_BACKEND "GPU (nvcc)")
