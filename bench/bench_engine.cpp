@@ -1,0 +1,352 @@
+// bench_engine: los escenarios del scoreboard (§6.3) para nuestros backends (issue #35).
+//
+// Cada escenario se define como en reference/bench_torch.py, para que las dos tablas se puedan
+// comparar fila por fila:
+//   S1  decode del modelo entrenado: ms por token con sampling top-p; batch 1; contexto 32 y 256
+//   S2  decode del modelo de escala (1024 × 12): batch 1 y 16; contexto 2048
+//   S3  prefill del modelo de escala: ms hasta el primer token; prompts de 512 y 2048
+//   S5  sampling top-p 0,9 sobre filas de logits (vocabulario 1024); batch 1 y 64
+//   S6  entrenamiento BPE de 768 merges sobre el corpus completo
+//   S7  servidor: tokens por segundo con 16 clientes concurrentes (prompt 64, 64 tokens nuevos)
+// S4 (la atención sola) mide un kernel y está en bench_attention.
+//
+// "Contexto c" en el decode = el caché ya tiene c − 1 posiciones y se mide el paso que escribe la
+// posición c − 1, como bench_torch. Para repetirlo sin rehacer el prefill se usa Engine::rewind.
+//
+// Cada medición: --warmup corridas descartadas y --runs medidas; mediana, mínimo y máximo. Con GPU
+// los tiempos incluyen la copia de los logits al host, que es lo que espera el que llama.
+//
+//   bench_engine --models DIR [--corpus C] [--backends cpu-seq,cpu-mt,gpu]
+//                [--threads 2] [--runs 10] [--warmup 3] [--only S1,S2,S3,S5,S6,S7] [--csv F]
+//                [--slow]
+// Sin --slow, S2 y S3 (modelo de escala, contexto 2048) solo corren en GPU, como bench_torch en
+// CPU, que solo recibe el modelo entrenado.
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <functional>
+#include <future>
+#include <memory>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "engine/cpu_mt_engine.h"
+#include "engine/cpu_seq_engine.h"
+#include "gpu/bpe_gpu.h"
+#include "gpu/device_info.h"
+#include "gpu/gpu_engine.h"
+#include "sampling/rng.h"
+#include "sampling/sampler.h"
+#include "server/server.h"
+#include "tokenizer/bpe_train.h"
+
+#ifndef TINYLLM_GIT_COMMIT
+#define TINYLLM_GIT_COMMIT "desconocido"
+#endif
+
+namespace {
+
+using namespace tinyllm;
+using Clock = std::chrono::steady_clock;
+
+struct Args {
+  std::string models, corpus = "data/corpus.txt", csv;
+  std::vector<std::string> backends = {"cpu-seq", "cpu-mt", "gpu"};
+  std::set<std::string> only = {"S1", "S2", "S3", "S5", "S6", "S7"};
+  std::size_t threads = std::max(2u, std::thread::hardware_concurrency());
+  int runs = 10, warmup = 3;
+  bool slow =
+      false;  // S2 y S3 en los backends de CPU: el prefill de 2048 tarda minutos por corrida
+};
+
+std::vector<std::string> split(const std::string& s) {
+  std::vector<std::string> out;
+  std::stringstream ss(s);
+  for (std::string item; std::getline(ss, item, ',');) out.push_back(item);
+  return out;
+}
+
+struct Stats {
+  double median, min, max;
+};
+
+// Corre setup() y fn() warmup + runs veces y mide solo fn().
+Stats measure(int warmup, int runs, const std::function<void()>& fn,
+              const std::function<void()>& setup = nullptr) {
+  std::vector<double> ms;
+  for (int i = 0; i < warmup + runs; ++i) {
+    if (setup) setup();
+    const auto t0 = Clock::now();
+    fn();
+    const double elapsed = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+    if (i >= warmup) ms.push_back(elapsed);
+  }
+  std::sort(ms.begin(), ms.end());
+  const std::size_t n = ms.size();
+  return {n % 2 ? ms[n / 2] : 0.5 * (ms[n / 2 - 1] + ms[n / 2]), ms.front(), ms.back()};
+}
+
+std::string cpuName() {
+  std::ifstream in("/proc/cpuinfo");
+  for (std::string line; std::getline(in, line);) {
+    if (line.rfind("model name", 0) == 0) return line.substr(line.find(':') + 2);
+  }
+  return "desconocida";
+}
+
+class Csv {
+ public:
+  Csv(const std::string& path, const Args& args) : args_(args) {
+    const gpu::DeviceInfo d = gpu::deviceInfo();
+    meta_ = "\"" + d.name + "\"," + d.driver + "," + d.runtime + ",\"" + cpuName() + "\"," +
+            std::to_string(std::thread::hardware_concurrency()) + "," + TINYLLM_GIT_COMMIT;
+    std::printf("GPU %s (driver %s, CUDA %s) | CPU %s | commit %s\n", d.name.c_str(),
+                d.driver.c_str(), d.runtime.c_str(), cpuName().c_str(), TINYLLM_GIT_COMMIT);
+    if (!path.empty()) {
+      out_.open(path);
+      out_ << "scenario,case,backend,implementation,model,median,min,max,unit,runs,warmup,"
+              "threads,gpu,driver,cuda,cpu,cpu_threads,commit\n";
+    }
+  }
+
+  void add(const std::string& scenario, const std::string& c, const std::string& backend,
+           const std::string& impl, const std::string& model, Stats s, const std::string& unit,
+           int runs, std::size_t threads) {
+    std::printf("  %-3s %-34s %-8s %-6s median %10.3f %-17s (min %.3f, max %.3f)\n",
+                scenario.c_str(), c.c_str(), backend.c_str(), impl.c_str(), s.median, unit.c_str(),
+                s.min, s.max);
+    std::fflush(stdout);
+    if (out_) {
+      out_ << scenario << ",\"" << c << "\"," << backend << ',' << impl << ',' << model << ','
+           << s.median << ',' << s.min << ',' << s.max << ',' << unit << ',' << runs << ','
+           << args_.warmup << ',' << threads << ',' << meta_ << '\n';
+      out_.flush();
+    }
+  }
+
+ private:
+  const Args& args_;
+  std::string meta_;
+  std::ofstream out_;
+};
+
+// Implementación de cada backend para la columna "implementation". Cuando el M7 agregue opciones
+// al motor GPU, aquí se distinguen gpu-naive y gpu-opt.
+std::string implementation(const std::string& backend) {
+  if (backend == "gpu") return "naive";
+  return backend == "cpu-mt" ? "mt" : "seq";
+}
+
+std::unique_ptr<engine::Engine> makeEngine(const std::string& backend, const engine::Weights& w,
+                                           std::size_t slots, std::size_t threads) {
+  if (backend == "cpu-seq") return std::make_unique<engine::CpuSeqEngine>(w, slots);
+  if (backend == "cpu-mt") return std::make_unique<engine::CpuMtEngine>(w, slots, threads);
+  if (backend == "gpu") return std::make_unique<gpu::GpuEngine>(w, slots);
+  throw std::invalid_argument("backend desconocido: " + backend);
+}
+
+std::vector<std::int32_t> randomTokens(std::size_t n, std::int32_t vocab, unsigned seed) {
+  std::mt19937 gen(seed);
+  std::uniform_int_distribution<std::int32_t> dist(0, vocab - 1);
+  std::vector<std::int32_t> t(n);
+  for (auto& x : t) x = dist(gen);
+  return t;
+}
+
+const sampling::SamplingParams kTopP{false, 1.0f, 0, 0.9f};
+
+void sampleRows(const std::vector<float>& logits, std::size_t rows, std::size_t vocab,
+                std::uint64_t step) {
+  volatile std::int32_t sink = 0;
+  for (std::size_t b = 0; b < rows; ++b) {
+    sink =
+        sampling::sample(logits.data() + b * vocab, vocab, kTopP, sampling::uniform01(0, b, step));
+  }
+  (void)sink;
+}
+
+// S1 y S2: el paso de decode en la posición context − 1, con sampling de cada fila.
+void decodeScenario(const char* name, engine::Engine& e, std::size_t batch, std::size_t context,
+                    const std::string& backend, std::size_t threads, const std::string& model,
+                    const Args& args, Csv& csv) {
+  const std::size_t vocab = static_cast<std::size_t>(e.config().vocab_size);
+  context = std::min(context, static_cast<std::size_t>(e.config().context));
+  std::vector<std::size_t> slots(batch);
+  for (std::size_t b = 0; b < batch; ++b) {
+    slots[b] = b;
+    e.prefill(b, randomTokens(context - 1, e.config().vocab_size, static_cast<unsigned>(b)));
+  }
+  const std::vector<std::int32_t> tokens(batch, 0);
+  std::uint64_t step = 0;
+  const Stats s = measure(
+      args.warmup, args.runs, [&] { sampleRows(e.decode(slots, tokens), batch, vocab, step++); },
+      [&] {
+        for (std::size_t b = 0; b < batch; ++b) e.rewind(b, context - 1);
+      });
+  csv.add(name, "batch " + std::to_string(batch) + ", context " + std::to_string(context), backend,
+          implementation(backend), model, s, "ms/token", args.runs, threads);
+}
+
+void prefillScenario(engine::Engine& e, std::size_t prompt, const std::string& backend,
+                     std::size_t threads, const std::string& model, const Args& args, Csv& csv) {
+  prompt = std::min(prompt, static_cast<std::size_t>(e.config().context));
+  const auto tokens = randomTokens(prompt, e.config().vocab_size, 7);
+  const Stats s = measure(args.warmup, args.runs, [&] { e.prefill(0, tokens); });
+  csv.add("S3", "prompt " + std::to_string(prompt), backend, implementation(backend), model, s,
+          "ms to first token", args.runs, threads);
+}
+
+void samplingScenario(std::size_t batch, const Args& args, Csv& csv) {
+  const std::size_t vocab = 1024;
+  std::mt19937 gen(0);
+  std::normal_distribution<float> dist(0.0f, 1.0f);
+  std::vector<float> logits(batch * vocab);
+  for (float& v : logits) v = dist(gen);
+  std::uint64_t step = 0;
+  const Stats s =
+      measure(args.warmup, args.runs, [&] { sampleRows(logits, batch, vocab, step++); });
+  csv.add("S5", "top-p 0.9, vocab 1024, batch " + std::to_string(batch), "cpu-seq", "seq", "-", s,
+          "ms", args.runs, 1);
+}
+
+std::string readFile(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error("no se pudo abrir " + path);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+void tokenizerScenario(const std::string& backend, const Args& args, Csv& csv) {
+  const std::string text = readFile(args.corpus);
+  const int runs = std::min(args.runs, 3);  // como bench_torch: a lo sumo 3 corridas
+  const Stats s = measure(1, runs, [&] {
+    if (backend == "gpu") {
+      gpu::trainBpeGpu(text, 768);
+    } else {
+      tokenizer::trainBpe(text, 768);
+    }
+  });
+  csv.add("S6",
+          "BPE, 768 merges, " +
+              std::to_string(static_cast<double>(text.size()) / 1e6).substr(0, 3) + " MB",
+          backend, implementation(backend), "-", s, "ms", runs, 1);
+}
+
+// S7: 16 hilos cliente, cada uno manda un request (prompt 64, 64 tokens nuevos) y espera su
+// respuesta. Se mide desde el primer submit hasta la última respuesta; tokens/s = 16·64 / tiempo.
+void servingScenario(engine::Engine& e, const std::string& backend, std::size_t threads,
+                     const Args& args, Csv& csv) {
+  constexpr std::size_t kClients = 16, kPrompt = 64, kNew = 64;
+  server::Server srv(e, nullptr);
+  server::Options opt;
+  opt.max_new_tokens = kNew;
+  opt.params = kTopP;
+  const int runs = std::min(args.runs, 5);
+  const Stats s = measure(1, runs, [&] {
+    std::vector<std::thread> clients;
+    for (std::size_t c = 0; c < kClients; ++c) {
+      clients.emplace_back([&, c] {
+        srv.submitTokens(randomTokens(kPrompt, e.config().vocab_size, static_cast<unsigned>(c)),
+                         opt)
+            .get();
+      });
+    }
+    for (auto& t : clients) t.join();
+  });
+  const double tokens = kClients * kNew;
+  // Mayor tiempo = menos tokens/s: el mínimo y el máximo se invierten.
+  csv.add("S7", "16 clients, prompt 64, 64 new tokens", backend, implementation(backend), "trained",
+          {tokens / (s.median / 1e3), tokens / (s.max / 1e3), tokens / (s.min / 1e3)}, "tokens/s",
+          runs, threads);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  Args args;
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    const auto next = [&]() -> std::string {
+      if (i + 1 >= argc) throw std::invalid_argument("falta el valor de " + a);
+      return argv[++i];
+    };
+    if (a == "--models") {
+      args.models = next();
+    } else if (a == "--corpus") {
+      args.corpus = next();
+    } else if (a == "--csv") {
+      args.csv = next();
+    } else if (a == "--backends") {
+      args.backends = split(next());
+    } else if (a == "--only") {
+      const auto v = split(next());
+      args.only = {v.begin(), v.end()};
+    } else if (a == "--threads") {
+      args.threads = std::stoul(next());
+    } else if (a == "--runs") {
+      args.runs = std::stoi(next());
+    } else if (a == "--warmup") {
+      args.warmup = std::stoi(next());
+    } else if (a == "--slow") {
+      args.slow = true;
+    } else {
+      std::fprintf(stderr, "opción desconocida: %s\n", a.c_str());
+      return 2;
+    }
+  }
+  try {
+    Csv csv(args.csv, args);
+    const bool needs_models = args.only.count("S1") || args.only.count("S2") ||
+                              args.only.count("S3") || args.only.count("S7");
+    if (needs_models && args.models.empty()) throw std::invalid_argument("falta --models");
+    for (const std::string& backend : args.backends) {
+      const std::size_t threads = backend == "cpu-mt" ? args.threads : 1;
+      std::printf("== %s\n", backend.c_str());
+      if (args.only.count("S1") || args.only.count("S7")) {
+        const auto w = engine::Weights::load(args.models + "/trained/weights.bin");
+        if (args.only.count("S1")) {
+          for (const std::size_t ctx : {32u, 256u}) {
+            auto e = makeEngine(backend, w, 1, threads);
+            decodeScenario("S1", *e, 1, ctx, backend, threads, "trained", args, csv);
+          }
+        }
+        if (args.only.count("S7")) {
+          auto e = makeEngine(backend, w, 16, threads);
+          servingScenario(*e, backend, threads, args, csv);
+        }
+      }
+      const bool scale = backend == "gpu" || args.slow;
+      if (scale && (args.only.count("S2") || args.only.count("S3"))) {
+        const auto w = engine::Weights::load(args.models + "/scale_1024x12/weights.bin");
+        if (args.only.count("S3")) {
+          auto e = makeEngine(backend, w, 1, threads);
+          for (const std::size_t n : {512u, 2048u}) {
+            prefillScenario(*e, n, backend, threads, "scale_1024x12", args, csv);
+          }
+        }
+        if (args.only.count("S2")) {
+          for (const std::size_t batch : {1u, 16u}) {
+            auto e = makeEngine(backend, w, batch, threads);
+            decodeScenario("S2", *e, batch, 2048, backend, threads, "scale_1024x12", args, csv);
+          }
+        }
+      }
+      if (args.only.count("S6") && backend != "cpu-mt") tokenizerScenario(backend, args, csv);
+    }
+    if (args.only.count("S5")) {
+      for (const std::size_t batch : {1u, 64u}) samplingScenario(batch, args, csv);
+    }
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "error: %s\n", e.what());
+    return 1;
+  }
+  return 0;
+}
