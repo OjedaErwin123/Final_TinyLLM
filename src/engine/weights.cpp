@@ -99,6 +99,15 @@ WeightLayout computeLayout(const ModelConfig& cfg) {
 Weights::Weights(ModelConfig cfg, WeightLayout layout, std::vector<float> data)
     : config_(cfg), layout_(std::move(layout)), data_(std::move(data)) {}
 
+Weights Weights::fromBuffer(const ModelConfig& cfg, std::vector<float> data) {
+  WeightLayout layout = computeLayout(cfg);
+  if (data.size() != layout.total) {
+    throw std::invalid_argument("el buffer tiene " + std::to_string(data.size()) +
+                                " floats y la configuración pide " + std::to_string(layout.total));
+  }
+  return Weights(cfg, std::move(layout), std::move(data));
+}
+
 Weights Weights::load(const std::string& path) {
   // El archivo es little-endian y se lee tal cual a memoria.
   if (!hostIsLittleEndian()) throw std::runtime_error("weights.bin requiere un host little-endian");

@@ -9,6 +9,8 @@ tinyllm_add_test(test_weights engine/test_weights.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_cpu_ops engine/test_cpu_ops.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_causal_conv engine/test_causal_conv.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_attention engine/test_attention.cpp LIBS tinyllm_engine)
+tinyllm_add_test(test_cpu_seq_engine engine/test_cpu_seq_engine.cpp LIBS tinyllm_engine)
+tinyllm_add_test(test_golden engine/test_golden.cpp LIBS tinyllm_engine)
 
 # Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
 find_package(Python3 COMPONENTS Interpreter)
