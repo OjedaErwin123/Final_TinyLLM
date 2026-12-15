@@ -13,7 +13,7 @@ endfunction()
 # tinyllm_add_test(<nombre> <fuentes>... [LIBS <bibliotecas>...])
 # Crea un ejecutable de GoogleTest y registra cada TEST en CTest.
 function(tinyllm_add_test name)
-  cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
+  cmake_parse_arguments(ARG "" "TIMEOUT" "LIBS" ${ARGN})
   set(sources ${ARG_UNPARSED_ARGUMENTS})
   set(cuda_sources ${sources})
   list(FILTER cuda_sources INCLUDE REGEX "\\.cu$")
@@ -24,5 +24,11 @@ function(tinyllm_add_test name)
   target_link_libraries(${name} PRIVATE GTest::gtest_main tinyllm_warnings ${ARG_LIBS})
   # PRE_TEST: los tests se listan al correr ctest, no al compilar. Así un build con CUDA
   # se puede compilar en una máquina sin GPU y correr después en Colab.
-  gtest_discover_tests(${name} DISCOVERY_MODE PRE_TEST)
+  # TIMEOUT (segundos): para tests que, si hay un bug, se cuelgan en lugar de fallar (deadlocks,
+  # un slot que nunca se libera). ctest los corta y los da por fallados.
+  if(ARG_TIMEOUT)
+    gtest_discover_tests(${name} DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT ${ARG_TIMEOUT})
+  else()
+    gtest_discover_tests(${name} DISCOVERY_MODE PRE_TEST)
+  endif()
 endfunction()
