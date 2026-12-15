@@ -1,5 +1,5 @@
-// Golden tests: el motor contra reference.json de export.py (ADR-0006): cpu-seq (issue #18) y
-// gpu-naive (issue #27).
+// Golden tests: el motor contra reference.json de export.py (ADR-0006): cpu-seq (issue #18),
+// cpu-mt con 2 hilos (issue #34) y gpu-naive (issue #27).
 //
 // Necesitan los exports de Drive: TINYLLM_MODELS_DIR = la carpeta export/ (sin ella, se saltan).
 // La configuración 1024×12 tarda minutos en CPU secuencial; corre solo con TINYLLM_GOLDEN_SCALE=1.
@@ -46,17 +46,18 @@ float topTwoGap(const float* logits, std::size_t n) {
 
 enum class Backend { kCpu, kGpu };
 
-std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w) {
+std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w, std::size_t threads) {
   if (backend == Backend::kGpu) return std::make_unique<gpu::GpuEngine>(w, 1);
-  return std::make_unique<CpuSeqEngine>(w, 1);
+  return std::make_unique<CpuEngine>(w, 1, threads);
 }
 
-void checkModel(const std::string& name, Backend backend = Backend::kCpu) {
+void checkModel(const std::string& name, std::size_t threads = 1, Backend backend = Backend::kCpu) {
   const char* dir = std::getenv("TINYLLM_MODELS_DIR");
   if (dir == nullptr) GTEST_SKIP() << "TINYLLM_MODELS_DIR no está definida";
   const std::string base = std::string(dir) + "/" + name;
   const Json ref = Json::load(base + "/reference.json");
-  const std::unique_ptr<Engine> owner = makeEngine(backend, Weights::load(base + "/weights.bin"));
+  const std::unique_ptr<Engine> owner =
+      makeEngine(backend, Weights::load(base + "/weights.bin"), threads);
   Engine& engine = *owner;
 
   const ModelConfig& cfg = engine.config();
@@ -99,9 +100,11 @@ void checkModel(const std::string& name, Backend backend = Backend::kCpu) {
       if (t + 1 < greedy.size()) logits = engine.decode({0}, {token});
     }
 
-    std::printf("[golden] %-20s %s n=%5zu  max_abs=%.3e  max_rel=%.3e  fuera=%zu  greedy=%zu/%zu\n",
-                name.c_str(), backend == Backend::kGpu ? "gpu" : "cpu", prompt.size(), max_abs,
-                max_rel, outside, matched, greedy.size());
+    std::printf(
+        "[golden] %-20s %s hilos=%zu n=%5zu  max_abs=%.3e  max_rel=%.3e  fuera=%zu  "
+        "greedy=%zu/%zu\n",
+        name.c_str(), backend == Backend::kGpu ? "gpu" : "cpu", threads, prompt.size(), max_abs,
+        max_rel, outside, matched, greedy.size());
     EXPECT_EQ(outside, 0u) << name << ", prompt de " << prompt.size() << " tokens";
     EXPECT_EQ(matched, greedy.size())
         << name << ", prompt de " << prompt.size() << ": el token " << matched
@@ -117,16 +120,24 @@ TEST(Golden, VentanaDeslizante) {
   checkModel("test_256x2_w100");
 }
 
+TEST(Golden, ModeloEntrenadoCpuMt) {
+  checkModel("trained", 2);
+}
+
+TEST(Golden, VentanaDeslizanteCpuMt) {
+  checkModel("test_256x2_w100", 2);
+}
+
 TEST(Golden, ModeloEntrenadoGpu) {
-  checkModel("trained", Backend::kGpu);
+  checkModel("trained", 1, Backend::kGpu);
 }
 
 TEST(Golden, VentanaDeslizanteGpu) {
-  checkModel("test_256x2_w100", Backend::kGpu);
+  checkModel("test_256x2_w100", 1, Backend::kGpu);
 }
 
 TEST(Golden, Escala1024x12Gpu) {
-  checkModel("scale_1024x12", Backend::kGpu);
+  checkModel("scale_1024x12", 1, Backend::kGpu);
 }
 
 TEST(Golden, Escala1024x12) {
