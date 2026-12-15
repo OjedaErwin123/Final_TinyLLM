@@ -60,7 +60,10 @@ elif command -v nvcc >/dev/null 2>&1; then
     for exe in "$ROOT"/build-cuda/tests/test_*; do
       [[ -x "$exe" ]] || continue
       # --require-cuda-init=no: los tests que son CPU puro no llaman a CUDA, y eso no es un error.
-      compute-sanitizer --tool memcheck --require-cuda-init=no --error-exitcode 1 "$exe" --gtest_brief=1
+      # Los tests *ErrorIntencional* provocan un error de CUDA a propósito (para probar que se
+      # detecta) y el sanitizer lo informaría; corren en la suite cuda de arriba.
+      compute-sanitizer --tool memcheck --require-cuda-init=no --error-exitcode 1 "$exe" \
+        --gtest_brief=1 --gtest_filter='-*ErrorIntencional*'
     done
   fi
 elif [[ "$CUDA_MODE" == "on" ]]; then

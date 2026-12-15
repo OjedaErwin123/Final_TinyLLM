@@ -50,7 +50,10 @@ TEST(GpuRuntime, BuffersVaciosMoverYLlenarConCeros) {
 }
 
 // Un bloque de 2048 hilos no es válido (el máximo es 1024): el error se ve en cudaGetLastError.
-TEST(GpuRuntime, ErrorDeLanzamientoLanzaExcepcion) {
+// compute-sanitizer informa toda llamada a CUDA que falla, también esta, que es a propósito: por
+// eso run_all_tests.sh excluye los tests con "ErrorIntencional" en el nombre cuando corre bajo
+// el sanitizer (en la suite normal sí corren).
+TEST(GpuRuntime, ErrorDeLanzamientoErrorIntencional) {
   DeviceBuffer<float> d(4);
   launch(addOne, dim3(1), dim3(2048), d.data(), 4);
   EXPECT_THROW(TINYLLM_CHECK_LAST(), std::runtime_error);
