@@ -26,7 +26,7 @@ add_library(tinyllm_generation STATIC
   generation/generate.cpp)
 target_include_directories(tinyllm_generation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_generation PUBLIC tinyllm_engine tinyllm_sampling
-                      PRIVATE tinyllm_warnings)
+                      PRIVATE tinyllm_trace tinyllm_warnings)
 
 # Capa sobre cuda_compat.h (ADR-0007): solo headers. Con nvcc agrega NVTX.
 add_library(tinyllm_gpu_runtime INTERFACE)
@@ -37,10 +37,20 @@ if(USE_CUDA)
   target_link_libraries(tinyllm_gpu_runtime INTERFACE CUDA::nvtx3)
 endif()
 
+# Rangos NVTX desde código C++ (no hacen nada sin CUDA).
+tinyllm_cuda_sources(common/trace.cu)
+add_library(tinyllm_trace STATIC common/trace.cu)
+target_link_libraries(tinyllm_trace PUBLIC tinyllm_gpu_runtime PRIVATE tinyllm_warnings)
+
 # Kernels y motor de GPU (.cu: nvcc con USE_CUDA, g++ con cuda_compat.h si no).
 set(TINYLLM_GPU_SOURCES
   gpu/ops_naive.cu
-  gpu/attention_naive.cu)
+  gpu/attention_naive.cu
+  gpu/gpu_engine.cu)
 tinyllm_cuda_sources(${TINYLLM_GPU_SOURCES})
 add_library(tinyllm_gpu STATIC ${TINYLLM_GPU_SOURCES})
 target_link_libraries(tinyllm_gpu PUBLIC tinyllm_gpu_runtime tinyllm_engine PRIVATE tinyllm_warnings)
+if(USE_CUDA)
+  # Quien enlace la biblioteca (también desde .cpp) necesita el runtime de CUDA.
+  target_link_libraries(tinyllm_gpu PUBLIC CUDA::cudart)
+endif()
