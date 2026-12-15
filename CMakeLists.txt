@@ -53,6 +53,7 @@ target_compile_options(tinyllm_warnings INTERFACE
 
 add_subdirectory(src)
 add_subdirectory(apps)
+add_subdirectory(bench)
 
 if(TINYLLM_BUILD_TESTS)
   enable_testing()
