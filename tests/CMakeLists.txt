@@ -13,9 +13,15 @@ tinyllm_add_test(test_causal_conv engine/test_causal_conv.cpp LIBS tinyllm_engin
 tinyllm_add_test(test_attention engine/test_attention.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_cpu_seq_engine engine/test_cpu_seq_engine.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_golden engine/test_golden.cpp LIBS tinyllm_engine)
+tinyllm_add_test(test_cpu_mt_engine engine/test_cpu_mt_engine.cpp LIBS tinyllm_engine)
+tinyllm_add_test(test_thread_pool common/test_thread_pool.cpp LIBS tinyllm_engine TIMEOUT 120)
 tinyllm_add_test(test_sampler sampling/test_sampler.cpp LIBS tinyllm_sampling)
 target_compile_definitions(test_sampler PRIVATE TINYLLM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 tinyllm_add_test(test_generate generation/test_generate.cpp LIBS tinyllm_generation)
+tinyllm_add_test(test_server server/test_server.cpp LIBS tinyllm_server TIMEOUT 60)
+target_compile_definitions(test_server PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
+tinyllm_add_test(test_server_concurrency server/test_server_concurrency.cpp LIBS tinyllm_server
+                 TIMEOUT 120)
 
 # Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
 find_package(Python3 COMPONENTS Interpreter)

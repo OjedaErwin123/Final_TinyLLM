@@ -1,4 +1,5 @@
-// Golden tests: el motor cpu-seq contra reference.json de export.py (issue #18, ADR-0006).
+// Golden tests: el motor cpu-seq contra reference.json de export.py (issue #18, ADR-0006), y
+// cpu-mt con 2 hilos (issue #34).
 //
 // Necesitan los exports de Drive: TINYLLM_MODELS_DIR = la carpeta export/ (sin ella, se saltan).
 // La configuración 1024×12 tarda minutos en CPU secuencial; corre solo con TINYLLM_GOLDEN_SCALE=1.
@@ -20,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "engine/cpu_mt_engine.h"
 #include "engine/cpu_seq_engine.h"
 #include "json_mini.h"
 
@@ -40,12 +42,12 @@ float topTwoGap(const float* logits, std::size_t n) {
   return v[0] - v[1];
 }
 
-void checkModel(const std::string& name) {
+void checkModel(const std::string& name, std::size_t threads = 1) {
   const char* dir = std::getenv("TINYLLM_MODELS_DIR");
   if (dir == nullptr) GTEST_SKIP() << "TINYLLM_MODELS_DIR no está definida";
   const std::string base = std::string(dir) + "/" + name;
   const Json ref = Json::load(base + "/reference.json");
-  CpuSeqEngine engine(Weights::load(base + "/weights.bin"), 1);
+  CpuEngine engine(Weights::load(base + "/weights.bin"), 1, threads);
 
   const ModelConfig& cfg = engine.config();
   const Json& rc = ref["config"];
@@ -87,8 +89,9 @@ void checkModel(const std::string& name) {
       if (t + 1 < greedy.size()) logits = engine.decode({0}, {token});
     }
 
-    std::printf("[golden] %-20s n=%5zu  max_abs=%.3e  max_rel=%.3e  fuera=%zu  greedy=%zu/%zu\n",
-                name.c_str(), prompt.size(), max_abs, max_rel, outside, matched, greedy.size());
+    std::printf(
+        "[golden] %-20s hilos=%zu n=%5zu  max_abs=%.3e  max_rel=%.3e  fuera=%zu  greedy=%zu/%zu\n",
+        name.c_str(), threads, prompt.size(), max_abs, max_rel, outside, matched, greedy.size());
     EXPECT_EQ(outside, 0u) << name << ", prompt de " << prompt.size() << " tokens";
     EXPECT_EQ(matched, greedy.size())
         << name << ", prompt de " << prompt.size() << ": el token " << matched
@@ -102,6 +105,14 @@ TEST(Golden, ModeloEntrenado) {
 
 TEST(Golden, VentanaDeslizante) {
   checkModel("test_256x2_w100");
+}
+
+TEST(Golden, ModeloEntrenadoCpuMt) {
+  checkModel("trained", 2);
+}
+
+TEST(Golden, VentanaDeslizanteCpuMt) {
+  checkModel("test_256x2_w100", 2);
 }
 
 TEST(Golden, Escala1024x12) {
