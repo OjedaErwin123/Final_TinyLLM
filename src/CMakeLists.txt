@@ -13,9 +13,11 @@ add_library(tinyllm_engine STATIC
   engine/causal_conv.cpp
   engine/kv_cache.cpp
   engine/attention.cpp
-  engine/cpu_seq_engine.cpp)
+  engine/cpu_engine.cpp
+  common/thread_pool.cpp)
 target_include_directories(tinyllm_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(tinyllm_engine PRIVATE tinyllm_warnings)
+find_package(Threads REQUIRED)
+target_link_libraries(tinyllm_engine PUBLIC Threads::Threads PRIVATE tinyllm_warnings)
 
 add_library(tinyllm_sampling STATIC
   sampling/sampler.cpp)
@@ -26,6 +28,13 @@ add_library(tinyllm_generation STATIC
   generation/generate.cpp)
 target_include_directories(tinyllm_generation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_generation PUBLIC tinyllm_engine tinyllm_sampling
+                      PRIVATE tinyllm_warnings)
+
+find_package(Threads REQUIRED)
+add_library(tinyllm_server STATIC
+  server/server.cpp)
+target_include_directories(tinyllm_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tinyllm_server PUBLIC tinyllm_generation tinyllm_tokenizer Threads::Threads
                       PRIVATE tinyllm_warnings)
 
 # Capa sobre cuda_compat.h (ADR-0007): solo headers. Con nvcc agrega NVTX.

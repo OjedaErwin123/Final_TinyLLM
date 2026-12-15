@@ -34,6 +34,11 @@ void geluInPlace(float* x, std::size_t count);
 void linear(const float* x, const float* W, const float* b, std::size_t n, std::size_t in,
             std::size_t out, float* y);
 
+// Lo mismo que linear, pero solo las columnas de salida [col_begin, col_end) de cada fila. El
+// backend cpu-mt reparte las columnas entre hilos: cada salida se calcula igual que en linear.
+void linearColumns(const float* x, const float* W, const float* b, std::size_t n, std::size_t in,
+                   std::size_t out, std::size_t col_begin, std::size_t col_end, float* y);
+
 // y ← y + x, elemento a elemento (las conexiones residuales).
 void addInPlace(float* y, const float* x, std::size_t count);
 
