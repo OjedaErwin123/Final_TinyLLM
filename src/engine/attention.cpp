@@ -8,14 +8,20 @@ namespace tinyllm::engine::cpu {
 
 void attention(const float* qkv, std::size_t n, std::size_t first_pos, const ModelConfig& cfg,
                KvCache& cache, std::size_t layer, std::size_t slot, float* out) {
+  attentionHeads(qkv, n, first_pos, cfg, cache, layer, slot, 0,
+                 static_cast<std::size_t>(cfg.n_heads), out);
+}
+
+void attentionHeads(const float* qkv, std::size_t n, std::size_t first_pos, const ModelConfig& cfg,
+                    KvCache& cache, std::size_t layer, std::size_t slot, std::size_t head_begin,
+                    std::size_t head_end, float* out) {
   const std::size_t d = static_cast<std::size_t>(cfg.d_model);
-  const std::size_t heads = static_cast<std::size_t>(cfg.n_heads);
   const std::size_t hd = static_cast<std::size_t>(cfg.headDim());
   const std::size_t window = static_cast<std::size_t>(cfg.window);
   const float scale = 1.0f / std::sqrt(static_cast<float>(hd));
 
   // 1. K y V de las posiciones nuevas al cache.
-  for (std::size_t h = 0; h < heads; ++h) {
+  for (std::size_t h = head_begin; h < head_end; ++h) {
     float* K = cache.keys(layer, slot, h);
     float* V = cache.values(layer, slot, h);
     for (std::size_t i = 0; i < n; ++i) {
@@ -27,7 +33,7 @@ void attention(const float* qkv, std::size_t n, std::size_t first_pos, const Mod
 
   // 2. Cada query contra las claves permitidas. Softmax restando el máximo: exp nunca desborda.
   std::vector<float> weights(first_pos + n);
-  for (std::size_t h = 0; h < heads; ++h) {
+  for (std::size_t h = head_begin; h < head_end; ++h) {
     const float* K = cache.keys(layer, slot, h);
     const float* V = cache.values(layer, slot, h);
     for (std::size_t i = 0; i < n; ++i) {

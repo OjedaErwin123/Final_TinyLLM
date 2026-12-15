@@ -1,4 +1,4 @@
-#include "engine/cpu_seq_engine.h"
+#include "engine/cpu_engine.h"
 
 #include <stdexcept>
 #include <string>
@@ -10,17 +10,35 @@
 
 namespace tinyllm::engine {
 
-CpuSeqEngine::CpuSeqEngine(Weights weights, std::size_t slots)
+CpuEngine::CpuEngine(Weights weights, std::size_t slots, std::size_t threads)
     : weights_(std::move(weights)), cache_(weights_.config(), slots), pos_(slots, 0) {
   if (slots == 0) throw std::invalid_argument("el motor necesita al menos un slot");
+  if (threads == 0) throw std::invalid_argument("el motor necesita al menos un hilo");
+  if (threads > 1) pool_ = std::make_unique<common::ThreadPool>(threads);
 }
 
-std::size_t CpuSeqEngine::position(std::size_t slot) const {
+void CpuEngine::parallelFor(std::size_t n,
+                            const std::function<void(std::size_t, std::size_t)>& fn) {
+  if (pool_) {
+    pool_->parallelFor(n, fn);
+  } else if (n > 0) {
+    fn(0, n);
+  }
+}
+
+void CpuEngine::linear(const float* x, const float* W, const float* b, std::size_t n,
+                       std::size_t in, std::size_t out, float* y) {
+  parallelFor(out, [&](std::size_t lo, std::size_t hi) {
+    cpu::linearColumns(x, W, b, n, in, out, lo, hi, y);
+  });
+}
+
+std::size_t CpuEngine::position(std::size_t slot) const {
   if (slot >= pos_.size()) throw std::invalid_argument("slot fuera de rango");
   return pos_[slot];
 }
 
-void CpuSeqEngine::checkTokens(const std::vector<std::int32_t>& tokens) const {
+void CpuEngine::checkTokens(const std::vector<std::int32_t>& tokens) const {
   for (const std::int32_t t : tokens) {
     if (t < 0 || t >= config().vocab_size) {
       throw std::invalid_argument("token " + std::to_string(t) + " fuera del vocabulario");
@@ -28,7 +46,7 @@ void CpuSeqEngine::checkTokens(const std::vector<std::int32_t>& tokens) const {
   }
 }
 
-std::vector<float> CpuSeqEngine::forward(const std::vector<std::int32_t>& tokens) {
+std::vector<float> CpuEngine::forward(const std::vector<std::int32_t>& tokens) {
   if (tokens.empty() || tokens.size() > static_cast<std::size_t>(config().context)) {
     throw std::invalid_argument("forward necesita entre 1 y context tokens");
   }
@@ -37,8 +55,7 @@ std::vector<float> CpuSeqEngine::forward(const std::vector<std::int32_t>& tokens
   return run(tokens, {{0, 0, tokens.size()}}, scratch, /*all_rows=*/true);
 }
 
-std::vector<float> CpuSeqEngine::prefill(std::size_t slot,
-                                         const std::vector<std::int32_t>& tokens) {
+std::vector<float> CpuEngine::prefill(std::size_t slot, const std::vector<std::int32_t>& tokens) {
   if (slot >= slots()) throw std::invalid_argument("slot fuera de rango");
   if (tokens.empty() || tokens.size() > static_cast<std::size_t>(config().context)) {
     throw std::invalid_argument("el prompt necesita entre 1 y context tokens");
@@ -50,8 +67,8 @@ std::vector<float> CpuSeqEngine::prefill(std::size_t slot,
   return logits;
 }
 
-std::vector<float> CpuSeqEngine::decode(const std::vector<std::size_t>& slots,
-                                        const std::vector<std::int32_t>& tokens) {
+std::vector<float> CpuEngine::decode(const std::vector<std::size_t>& slots,
+                                     const std::vector<std::int32_t>& tokens) {
   if (slots.empty() || slots.size() != tokens.size()) {
     throw std::invalid_argument("decode necesita un token por slot, y al menos uno");
   }
@@ -74,9 +91,8 @@ std::vector<float> CpuSeqEngine::decode(const std::vector<std::size_t>& slots,
   return logits;
 }
 
-std::vector<float> CpuSeqEngine::run(const std::vector<std::int32_t>& tokens,
-                                     const std::vector<Group>& groups, KvCache& cache,
-                                     bool all_rows) {
+std::vector<float> CpuEngine::run(const std::vector<std::int32_t>& tokens,
+                                  const std::vector<Group>& groups, KvCache& cache, bool all_rows) {
   const ModelConfig& cfg = config();
   const WeightLayout& L = weights_.layout();
   const Weights& W = weights_;
@@ -109,21 +125,25 @@ std::vector<float> CpuSeqEngine::run(const std::vector<std::int32_t>& tokens,
 
     // x = x + proj(attention(qkv(ln2(x)))).
     cpu::layerNorm(x.data(), W[R.ln2_w], W[R.ln2_b], n, d, a.data());
-    cpu::linear(a.data(), W[R.qkv_w], W[R.qkv_b], n, d, 3 * d, qkv.data());
+    linear(a.data(), W[R.qkv_w], W[R.qkv_b], n, d, 3 * d, qkv.data());
     row = 0;
     for (const Group& g : groups) {
-      cpu::attention(qkv.data() + row * 3 * d, g.rows, g.first_pos, cfg, cache, l, g.slot,
-                     a.data() + row * d);
+      parallelFor(static_cast<std::size_t>(cfg.n_heads), [&](std::size_t lo, std::size_t hi) {
+        cpu::attentionHeads(qkv.data() + row * 3 * d, g.rows, g.first_pos, cfg, cache, l, g.slot,
+                            lo, hi, a.data() + row * d);
+      });
       row += g.rows;
     }
-    cpu::linear(a.data(), W[R.proj_w], W[R.proj_b], n, d, d, b.data());
+    linear(a.data(), W[R.proj_w], W[R.proj_b], n, d, d, b.data());
     cpu::addInPlace(x.data(), b.data(), n * d);
 
     // x = x + fc2(gelu(fc1(ln3(x)))).
     cpu::layerNorm(x.data(), W[R.ln3_w], W[R.ln3_b], n, d, a.data());
-    cpu::linear(a.data(), W[R.fc1_w], W[R.fc1_b], n, d, 4 * d, hidden.data());
-    cpu::geluInPlace(hidden.data(), n * 4 * d);
-    cpu::linear(hidden.data(), W[R.fc2_w], W[R.fc2_b], n, 4 * d, d, b.data());
+    linear(a.data(), W[R.fc1_w], W[R.fc1_b], n, d, 4 * d, hidden.data());
+    parallelFor(n * 4 * d, [&](std::size_t lo, std::size_t hi) {
+      cpu::geluInPlace(hidden.data() + lo, hi - lo);
+    });
+    linear(hidden.data(), W[R.fc2_w], W[R.fc2_b], n, 4 * d, d, b.data());
     cpu::addInPlace(x.data(), b.data(), n * d);
   }
 
@@ -143,7 +163,7 @@ std::vector<float> CpuSeqEngine::run(const std::vector<std::int32_t>& tokens,
   for (std::size_t k = 0; k < out_rows.size(); ++k) {
     float* normed = a.data();  // a ya no se usa: sirve de buffer para una fila
     cpu::layerNorm(x.data() + out_rows[k] * d, W[L.ln_f_w], W[L.ln_f_b], 1, d, normed);
-    cpu::linear(normed, W[L.tok_emb], nullptr, 1, d, vocab, logits.data() + k * vocab);
+    linear(normed, W[L.tok_emb], nullptr, 1, d, vocab, logits.data() + k * vocab);
   }
   return logits;
 }
