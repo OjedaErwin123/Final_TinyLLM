@@ -1,0 +1,54 @@
+# Correctitud frente a PyTorch
+
+El motor se compara con la especificación, `reference/model.py`, a través de `reference.json`:
+`export.py` guarda, para un conjunto fijo de prompts, los logits de la última posición y los 50
+primeros tokens greedy. El golden test (`tests/engine/test_golden.cpp`) carga los mismos pesos,
+hace el prefill de cada prompt y compara:
+
+- **Logits:** todos deben cumplir |x − r| ≤ 10⁻³ + 10⁻³·|r| (ADR-0006). La tolerancia combina un
+  término absoluto, para los logits cercanos a 0, y uno relativo, para los grandes.
+- **Tokens greedy:** deben coincidir todos. El motor genera con su KV cache (decode), así que esto
+  valida también el camino de decode, no solo el prefill.
+
+## Motor cpu-seq (issue #18)
+
+Colab, entorno de CPU, build Release, FP32. Error absoluto máximo y error relativo máximo,
+max |x − r| / max(|r|, 10⁻⁶), sobre los 1024 logits de cada prompt.
+
+| Modelo | Prompt (tokens) | Error abs. máx. | Error rel. máx. | Fuera de tolerancia | Greedy |
+|---|---:|---:|---:|---:|---:|
+| `trained` (256 × 6) | 1 | 6,7·10⁻⁶ | 1,7·10⁻⁴ | 0 | 50/50 |
+| | 8 | 6,2·10⁻⁶ | 7,5·10⁻⁴ | 0 | 50/50 |
+| | 32 | 9,5·10⁻⁶ | 8,3·10⁻⁵ | 0 | 50/50 |
+| | 128 | 8,6·10⁻⁶ | 9,4·10⁻⁴ | 0 | 50/50 |
+| | 256 | 6,7·10⁻⁶ | 3,1·10⁻⁴ | 0 | 1/1 |
+| `test_256x2_w100` (ventana 100) | 1 | 6,0·10⁻⁷ | 7,4·10⁻⁴ | 0 | 50/50 |
+| | 8 | 5,4·10⁻⁷ | 1,6·10⁻⁴ | 0 | 50/50 |
+| | 32 | 5,4·10⁻⁷ | 1,1·10⁻⁴ | 0 | 50/50 |
+| | 99 | 6,0·10⁻⁷ | 1,4·10⁻⁴ | 0 | 50/50 |
+| | 100 | 3,0·10⁻⁷ | 2,8·10⁻⁴ | 0 | 50/50 |
+| | 101 | 5,1·10⁻⁷ | 1,5·10⁻³ | 0 | 50/50 |
+| | 333 | 4,2·10⁻⁷ | 4,6·10⁻³ | 0 | 50/50 |
+| | 512 | 4,2·10⁻⁷ | 4,2·10⁻⁴ | 0 | 1/1 |
+| `scale_1024x12` (154 M parámetros) | 1 | 5,0·10⁻⁶ | 6,6·10⁻⁴ | 0 | 50/50 |
+| | 8 | 3,4·10⁻⁶ | 9,3·10⁻⁴ | 0 | 50/50 |
+| | 32 | 4,1·10⁻⁶ | 1,1·10⁻³ | 0 | 50/50 |
+| | 128 | 2,9·10⁻⁶ | 1,2·10⁻³ | 0 | 50/50 |
+| | 2048 | 2,7·10⁻⁶ | 1,6·10⁻³ | 0 | 1/1 |
+
+Cuando el prompt llena el contexto (256, 512 y 2048), la referencia genera un solo token.
+
+**Lectura.** El error absoluto no pasa de 10⁻⁵ en ningún caso: queda unas 100 veces por debajo de la
+tolerancia. Es el error esperable de hacer las mismas cuentas en FP32 en otro orden: nuestras sumas
+son secuenciales y las de PyTorch usan otras librerías y vectorización. El error no crece con la
+longitud del prompt ni con el tamaño del modelo: el prompt de 2048 en el modelo de 154 M tiene el
+mismo orden de error que el de 1 token.
+
+El error relativo pasa de 10⁻³ en algunos prompts, pero siempre en logits cercanos a 0, donde un
+error absoluto de 10⁻⁷ se convierte en un error relativo grande. Por eso la tolerancia no puede ser
+solo relativa.
+
+**Ventana deslizante.** El modelo entrenado no tiene ventana, así que la ventana se valida con
+`test_256x2_w100` (w = 100). El prompt de 100 es el último en el que la última posición ve todas las
+claves; con 101 la ventana recorta por primera vez; 333 cae en mitad de cualquier tamaño de tile. En
+los 50 tokens de decode de esos prompts, la ventana recorta en cada paso. Todos coinciden.

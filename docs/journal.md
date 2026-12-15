@@ -137,3 +137,24 @@ enlazan.
     copia a Drive: no son una medición de rendimiento.
   - Con un solo hilo de torch en este entorno, la línea base de PyTorch en CPU del M9 tiene que
     fijar `--threads` explícitamente e informarlo.
+
+## 2026-12-15 — Golden tests del motor cpu-seq contra PyTorch
+
+- **Afectó:** M3, issue #18 (`src/engine/cpu_seq_engine.*`, `tests/engine/test_golden.cpp`).
+- **Entorno:** Colab con entorno de CPU, build Release, rama `feat/cpu-seq-engine` en `7d5effb`;
+  pesos y `reference.json` de `MyDrive/TinyLLM/export` (hashes en `configs/models.json`).
+- **Resultado:** los 18 prompts de los tres modelos (`trained`, `test_256x2_w100`,
+  `scale_1024x12`) quedan dentro de la tolerancia de ADR-0006 en todos los logits, y los tokens
+  greedy coinciden todos con los de PyTorch (50/50, o 1/1 cuando el prompt llena el contexto).
+  El error absoluto máximo fue 9,5·10⁻⁶, unas 100 veces por debajo de la tolerancia (10⁻³).
+  Tabla completa en `docs/report/correctitud.md`.
+- **Ventana:** `test_256x2_w100` pasa también en los prompts de 100 (la última posición todavía ve
+  todas las claves), 101 (primera longitud en la que la ventana recorta) y 333, y en los decodes de
+  50 tokens que siguen, donde la ventana recorta en cada paso.
+- **Observaciones:**
+  - El error relativo máximo llega a 4,6·10⁻³ (prompt de 333 de `test_256x2_w100`), por encima de
+    10⁻³. No es un problema: ocurre en logits cercanos a 0, donde un error absoluto de 10⁻⁷ es un
+    error relativo grande. Por eso ADR-0006 usa una tolerancia combinada, 1e-3 + 1e-3·|r|.
+  - `Golden.Escala1024x12` tardó 536 s, casi todo en el prefill del prompt de 2048 tokens. Es el
+    primer dato de lo lenta que es la CPU secuencial con el modelo grande; no es una medición de
+    rendimiento (una sola corrida, incluye los decodes y la lectura del JSON).
