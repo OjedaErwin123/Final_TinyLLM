@@ -36,3 +36,10 @@ if(USE_CUDA)
   find_package(CUDAToolkit REQUIRED)
   target_link_libraries(tinyllm_gpu_runtime INTERFACE CUDA::nvtx3)
 endif()
+
+# Kernels y motor de GPU (.cu: nvcc con USE_CUDA, g++ con cuda_compat.h si no).
+set(TINYLLM_GPU_SOURCES
+  gpu/ops_naive.cu)
+tinyllm_cuda_sources(${TINYLLM_GPU_SOURCES})
+add_library(tinyllm_gpu STATIC ${TINYLLM_GPU_SOURCES})
+target_link_libraries(tinyllm_gpu PUBLIC tinyllm_gpu_runtime PRIVATE tinyllm_warnings)
