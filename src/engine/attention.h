@@ -25,4 +25,10 @@ namespace tinyllm::engine::cpu {
 void attention(const float* qkv, std::size_t n, std::size_t first_pos, const ModelConfig& cfg,
                KvCache& cache, std::size_t layer, std::size_t slot, float* out);
 
+// Lo mismo, solo para las cabezas [head_begin, head_end). Las cabezas no comparten nada (cada una
+// tiene su K, su V y sus columnas de salida): el backend cpu-mt las reparte entre hilos.
+void attentionHeads(const float* qkv, std::size_t n, std::size_t first_pos, const ModelConfig& cfg,
+                    KvCache& cache, std::size_t layer, std::size_t slot, std::size_t head_begin,
+                    std::size_t head_end, float* out);
+
 }  // namespace tinyllm::engine::cpu
