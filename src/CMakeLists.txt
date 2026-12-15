@@ -27,3 +27,10 @@ add_library(tinyllm_generation STATIC
 target_include_directories(tinyllm_generation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_generation PUBLIC tinyllm_engine tinyllm_sampling
                       PRIVATE tinyllm_warnings)
+
+find_package(Threads REQUIRED)
+add_library(tinyllm_server STATIC
+  server/server.cpp)
+target_include_directories(tinyllm_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tinyllm_server PUBLIC tinyllm_generation tinyllm_tokenizer Threads::Threads
+                      PRIVATE tinyllm_warnings)
