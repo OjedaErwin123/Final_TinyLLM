@@ -11,11 +11,16 @@ tinyllm_add_test(test_causal_conv engine/test_causal_conv.cpp LIBS tinyllm_engin
 tinyllm_add_test(test_attention engine/test_attention.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_cpu_seq_engine engine/test_cpu_seq_engine.cpp LIBS tinyllm_engine)
 tinyllm_add_test(test_golden engine/test_golden.cpp LIBS tinyllm_engine)
+tinyllm_add_test(test_sampler sampling/test_sampler.cpp LIBS tinyllm_sampling)
+target_compile_definitions(test_sampler PRIVATE TINYLLM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 # Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
   add_test(NAME python.clean_corpus
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_clean_corpus
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
+  add_test(NAME python.sampling_reference
+           COMMAND ${Python3_EXECUTABLE} -m unittest -v test_sampling_reference
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
 endif()

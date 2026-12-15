@@ -16,3 +16,8 @@ add_library(tinyllm_engine STATIC
   engine/cpu_seq_engine.cpp)
 target_include_directories(tinyllm_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_engine PRIVATE tinyllm_warnings)
+
+add_library(tinyllm_sampling STATIC
+  sampling/sampler.cpp)
+target_include_directories(tinyllm_sampling PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tinyllm_sampling PRIVATE tinyllm_warnings)
