@@ -184,3 +184,19 @@ enlazan.
   - Modelo entrenado, 8 tokens de prompt y 80 generados: 2,1 ms por token en gpu-naive contra
     8,2 ms en cpu-seq.
   - `Golden.Escala1024x12Gpu` tardó 36 s contra 536 s de la CPU, casi todo en el prefill de 2048.
+
+## 2026-12-15 — BPE en GPU validado en la T4
+
+- **Afectó:** M6, issue #29 (PR #66), rama `feat/gpu-bpe`.
+- **Entorno:** Colab con Tesla T4, CUDA 13.0, build Release con `-DUSE_CUDA=ON`.
+- **Resultado:** los 6 tests de `test_bpe_gpu` pasan con nvcc, incluidos los dos criterios del
+  issue, que solo corren con la GPU real:
+  - `CorpusCompletoMergesIdenticos`: con 256, 512 y 768 merges sobre el corpus completo
+    (2 162 547 bytes), cada merge, su cuenta y la secuencia final son idénticos a la CPU.
+  - `EncodeDelCorpusCompletoIdentico`: el encode del corpus completo con los 768 merges del repo
+    es idéntico a `Tokenizer::encode`.
+  - `compute-sanitizer` (memcheck) sobre los 4 tests de textos chicos: 0 errores. Sobre el corpus
+    completo no se corre porque tarda demasiado.
+- **Observación (no es una medición):** el test del corpus completo tardó 9,6 s, pero incluye el
+  entrenamiento de referencia en CPU (~7 s en la laptop) y tres entrenamientos en GPU (256, 512 y
+  768 merges). La comparación de tiempos CPU contra GPU es S6 y va en el M9.

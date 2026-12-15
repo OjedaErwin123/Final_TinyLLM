@@ -55,10 +55,12 @@ target_link_libraries(tinyllm_trace PUBLIC tinyllm_gpu_runtime PRIVATE tinyllm_w
 set(TINYLLM_GPU_SOURCES
   gpu/ops_naive.cu
   gpu/attention_naive.cu
-  gpu/gpu_engine.cu)
+  gpu/gpu_engine.cu
+  gpu/bpe_gpu.cu)
 tinyllm_cuda_sources(${TINYLLM_GPU_SOURCES})
 add_library(tinyllm_gpu STATIC ${TINYLLM_GPU_SOURCES})
-target_link_libraries(tinyllm_gpu PUBLIC tinyllm_gpu_runtime tinyllm_engine PRIVATE tinyllm_warnings)
+target_link_libraries(tinyllm_gpu PUBLIC tinyllm_gpu_runtime tinyllm_engine tinyllm_tokenizer
+                      PRIVATE tinyllm_warnings)
 if(USE_CUDA)
   # Quien enlace la biblioteca (también desde .cpp) necesita el runtime de CUDA.
   target_link_libraries(tinyllm_gpu PUBLIC CUDA::cudart)
