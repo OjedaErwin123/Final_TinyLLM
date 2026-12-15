@@ -70,6 +70,10 @@ class Weights {
   // tamaño no coincide exactamente con el que implica la configuración de su encabezado.
   static Weights load(const std::string& path);
 
+  // Pesos ya en memoria (tests y herramientas). Lanza std::invalid_argument si la configuración
+  // no es válida o `data` no tiene exactamente computeLayout(cfg).total floats.
+  static Weights fromBuffer(const ModelConfig& cfg, std::vector<float> data);
+
   const ModelConfig& config() const { return config_; }
   const WeightLayout& layout() const { return layout_; }
 

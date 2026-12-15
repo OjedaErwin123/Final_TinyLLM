@@ -12,6 +12,7 @@ add_library(tinyllm_engine STATIC
   engine/cpu_ops.cpp
   engine/causal_conv.cpp
   engine/kv_cache.cpp
-  engine/attention.cpp)
+  engine/attention.cpp
+  engine/cpu_seq_engine.cpp)
 target_include_directories(tinyllm_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_engine PRIVATE tinyllm_warnings)
