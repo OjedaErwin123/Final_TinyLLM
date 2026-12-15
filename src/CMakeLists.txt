@@ -27,3 +27,12 @@ add_library(tinyllm_generation STATIC
 target_include_directories(tinyllm_generation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_generation PUBLIC tinyllm_engine tinyllm_sampling
                       PRIVATE tinyllm_warnings)
+
+# Capa sobre cuda_compat.h (ADR-0007): solo headers. Con nvcc agrega NVTX.
+add_library(tinyllm_gpu_runtime INTERFACE)
+target_include_directories(tinyllm_gpu_runtime INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tinyllm_gpu_runtime INTERFACE course_compat)
+if(USE_CUDA)
+  find_package(CUDAToolkit REQUIRED)
+  target_link_libraries(tinyllm_gpu_runtime INTERFACE CUDA::nvtx3)
+endif()
