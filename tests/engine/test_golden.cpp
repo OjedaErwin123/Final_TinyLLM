@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "engine/cpu_mt_engine.h"
 #include "engine/cpu_seq_engine.h"
 #include "gpu/gpu_engine.h"
 #include "json_mini.h"
