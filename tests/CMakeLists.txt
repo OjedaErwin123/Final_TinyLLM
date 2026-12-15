@@ -1,5 +1,6 @@
 tinyllm_add_test(test_infra infra/test_smoke_kernel.cu LIBS course_compat)
 tinyllm_add_test(test_gpu_runtime gpu/test_runtime.cu LIBS tinyllm_gpu_runtime)
+tinyllm_add_test(test_gpu_ops_naive gpu/test_ops_naive.cu LIBS tinyllm_gpu tinyllm_engine)
 tinyllm_add_test(test_pretokenize tokenizer/test_pretokenize.cpp LIBS tinyllm_tokenizer)
 tinyllm_add_test(test_bpe_count tokenizer/test_bpe_count.cpp LIBS tinyllm_tokenizer)
 tinyllm_add_test(test_bpe_merge tokenizer/test_bpe_merge.cpp LIBS tinyllm_tokenizer)
