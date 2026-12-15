@@ -158,3 +158,29 @@ enlazan.
   - `Golden.Escala1024x12` tardó 536 s, casi todo en el prefill del prompt de 2048 tokens. Es el
     primer dato de lo lenta que es la CPU secuencial con el modelo grande; no es una medición de
     rendimiento (una sola corrida, incluye los decodes y la lectura del JSON).
+
+## 2026-12-15 — Primera validación del backend gpu-naive en la GPU
+
+- **Afectó:** M6, issues #24–#27 (PRs #62–#65), rama `feat/gpu-engine`.
+- **Entorno:** Colab con Tesla T4, CUDA 13.0, build Release con `-DUSE_CUDA=ON`.
+- **Resultado:**
+  - Compila con nvcc sin errores; la suite pasa con nvcc.
+  - Golden en GPU: los 18 prompts de `trained`, `test_256x2_w100` y `scale_1024x12` dentro de la
+    tolerancia, greedy 50/50 (1/1 con el contexto lleno). Error absoluto máximo 1,1·10⁻⁵, del mismo
+    orden que la CPU. Tabla en `docs/report/correctitud.md`.
+  - `compute-sanitizer` (memcheck) limpio en los kernels: `test_gpu_ops_naive`,
+    `test_gpu_attention_naive` y `test_gpu_engine`.
+  - `tinyllm_generate --backend gpu --seed 1` escribe **el mismo texto** que con `--backend cpu`:
+    el generador por contador da los mismos números y los logits difieren en ~10⁻⁵, sin cambiar
+    ningún token sorteado.
+- **Síntoma:** `compute-sanitizer` marcó `test_gpu_runtime` con 2 errores
+  (`cudaErrorInvalidValue` en `cudaGetLastError`).
+- **Causa:** no es un bug. El test `ErrorDeLanzamiento` lanza a propósito un bloque de 2048 hilos
+  para comprobar que el error se convierte en excepción, y el sanitizer informa toda llamada a CUDA
+  que falla.
+- **Arreglo:** el test pasa a llamarse `ErrorDeLanzamientoErrorIntencional` y `run_all_tests.sh`
+  excluye `*ErrorIntencional*` solo bajo el sanitizer; en la suite cuda sigue corriendo.
+- **Observaciones (una corrida, no son mediciones formales):**
+  - Modelo entrenado, 8 tokens de prompt y 80 generados: 2,1 ms por token en gpu-naive contra
+    8,2 ms en cpu-seq.
+  - `Golden.Escala1024x12Gpu` tardó 36 s contra 536 s de la CPU, casi todo en el prefill de 2048.

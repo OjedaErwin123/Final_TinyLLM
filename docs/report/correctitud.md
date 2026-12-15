@@ -52,3 +52,35 @@ solo relativa.
 `test_256x2_w100` (w = 100). El prompt de 100 es el último en el que la última posición ve todas las
 claves; con 101 la ventana recorta por primera vez; 333 cae en mitad de cualquier tamaño de tile. En
 los 50 tokens de decode de esos prompts, la ventana recorta en cada paso. Todos coinciden.
+
+## Motor gpu-naive (issue #27)
+
+Colab, Tesla T4, CUDA 13.0, build Release con nvcc, FP32. Los mismos 18 prompts.
+
+| Modelo | Prompt (tokens) | Error abs. máx. | Error rel. máx. | Fuera de tolerancia | Greedy |
+|---|---:|---:|---:|---:|---:|
+| `trained` (256 × 6) | 1 | 6,7·10⁻⁶ | 5,8·10⁻⁴ | 0 | 50/50 |
+| | 8 | 6,7·10⁻⁶ | 1,9·10⁻³ | 0 | 50/50 |
+| | 32 | 8,6·10⁻⁶ | 1,4·10⁻⁴ | 0 | 50/50 |
+| | 128 | 7,6·10⁻⁶ | 4,6·10⁻⁴ | 0 | 50/50 |
+| | 256 | 1,1·10⁻⁵ | 5,5·10⁻³ | 0 | 1/1 |
+| `test_256x2_w100` (ventana 100) | 1 | 5,4·10⁻⁷ | 6,1·10⁻⁴ | 0 | 50/50 |
+| | 8 | 7,7·10⁻⁷ | 1,5·10⁻⁴ | 0 | 50/50 |
+| | 32 | 6,0·10⁻⁷ | 9,7·10⁻⁵ | 0 | 50/50 |
+| | 99 | 3,9·10⁻⁷ | 1,4·10⁻⁴ | 0 | 50/50 |
+| | 100 | 3,6·10⁻⁷ | 1,9·10⁻⁴ | 0 | 50/50 |
+| | 101 | 5,1·10⁻⁷ | 3,6·10⁻⁴ | 0 | 50/50 |
+| | 333 | 4,8·10⁻⁷ | 3,6·10⁻³ | 0 | 50/50 |
+| | 512 | 5,4·10⁻⁷ | 1,3·10⁻³ | 0 | 1/1 |
+| `scale_1024x12` (154 M parámetros) | 1 | 4,0·10⁻⁶ | 2,0·10⁻³ | 0 | 50/50 |
+| | 8 | 3,0·10⁻⁶ | 5,6·10⁻⁴ | 0 | 50/50 |
+| | 32 | 4,1·10⁻⁶ | 1,0·10⁻³ | 0 | 50/50 |
+| | 128 | 4,3·10⁻⁶ | 1,1·10⁻³ | 0 | 50/50 |
+| | 2048 | 3,1·10⁻⁶ | 8,7·10⁻³ | 0 | 1/1 |
+
+**Lectura.** La GPU queda tan cerca de PyTorch como la CPU: error absoluto ≤ 1,1·10⁻⁵, unas 90 veces
+por debajo de la tolerancia, y todos los tokens greedy iguales. Los kernels hacen las mismas
+cuentas en otro orden y con multiplicaciones y sumas fusionadas (FMA), así que el error es otro pero
+del mismo tamaño. Además, con la misma semilla, la generación con sampling en GPU escribe el mismo
+texto que en CPU: el generador por contador da los mismos números y diferencias de 10⁻⁵ en los
+logits no alcanzan para cambiar un token sorteado.
