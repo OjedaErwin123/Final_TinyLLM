@@ -42,10 +42,15 @@ void geluInPlace(float* x, std::size_t count) {
 
 void linear(const float* x, const float* W, const float* b, std::size_t n, std::size_t in,
             std::size_t out, float* y) {
+  linearColumns(x, W, b, n, in, out, 0, out, y);
+}
+
+void linearColumns(const float* x, const float* W, const float* b, std::size_t n, std::size_t in,
+                   std::size_t out, std::size_t col_begin, std::size_t col_end, float* y) {
   for (std::size_t i = 0; i < n; ++i) {
     const float* xi = x + i * in;
     float* yi = y + i * out;
-    for (std::size_t j = 0; j < out; ++j) {
+    for (std::size_t j = col_begin; j < col_end; ++j) {
       const float* wj = W + j * in;  // fila j de W: contigua, igual que xi
       float acc = 0.0f;
       for (std::size_t k = 0; k < in; ++k) acc += xi[k] * wj[k];
