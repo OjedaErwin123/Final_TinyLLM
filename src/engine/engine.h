@@ -36,6 +36,12 @@ class Engine {
 
   // Cantidad de tokens que ya hay en el caché del slot.
   virtual std::size_t position(std::size_t slot) const = 0;
+
+  // Para benchmarks: vuelve el slot a una posición anterior (0 < pos ≤ position(slot)), así el
+  // mismo paso de decode se puede medir varias veces sin repetir el prefill. K y V de las
+  // posiciones anteriores siguen valiendo, pero la historia de la convolución no se restaura: el
+  // costo del paso siguiente es el mismo, sus logits no son los de la secuencia original.
+  virtual void rewind(std::size_t slot, std::size_t pos) = 0;
 };
 
 }  // namespace tinyllm::engine

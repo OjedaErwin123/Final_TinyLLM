@@ -156,6 +156,12 @@ std::size_t GpuEngine::position(std::size_t slot) const {
   return impl_->pos[slot];
 }
 
+void GpuEngine::rewind(std::size_t slot, std::size_t pos) {
+  if (slot >= impl_->pos.size()) throw std::invalid_argument("slot fuera de rango");
+  if (pos == 0 || pos > impl_->pos[slot]) throw std::invalid_argument("rewind: posición inválida");
+  impl_->pos[slot] = pos;
+}
+
 namespace {
 
 void checkTokens(const ModelConfig& cfg, const std::vector<std::int32_t>& tokens) {

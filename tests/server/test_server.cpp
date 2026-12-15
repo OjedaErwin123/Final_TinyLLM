@@ -181,6 +181,7 @@ class FlakyEngine final : public engine::Engine {
     return inner_.decode(s, t);
   }
   std::size_t position(std::size_t s) const override { return inner_.position(s); }
+  void rewind(std::size_t s, std::size_t p) override { inner_.rewind(s, p); }
   std::atomic<bool> fail_decode{false};
 
  private:

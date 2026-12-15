@@ -105,6 +105,18 @@ TEST(GpuEngine, ValidaComoLaCpu) {
   EXPECT_THROW(GpuEngine(randomWeights(cfg, 8), 0), std::invalid_argument);
 }
 
+TEST(GpuEngine, RewindRepiteElPaso) {
+  ModelConfig cfg = config(0);
+  cfg.conv_width = 1;  // sin historia: después del rewind los logits son los mismos
+  GpuEngine gpu(randomWeights(cfg, 10), 1);
+  gpu.prefill(0, tokens(10, 11));
+  const auto first = gpu.decode({0}, {7});
+  gpu.rewind(0, 10);
+  EXPECT_EQ(gpu.position(0), 10u);
+  EXPECT_EQ(gpu.decode({0}, {7}), first);
+  EXPECT_THROW(gpu.rewind(0, 12), std::invalid_argument);
+}
+
 TEST(GpuEngine, BackendSegunElBuild) {
   GpuEngine gpu(randomWeights(config(0), 9), 1);
   EXPECT_NE(std::string(gpu.backend()).find(TINYLLM_EXPECTED_BACKEND), std::string::npos);

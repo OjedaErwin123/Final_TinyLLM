@@ -35,6 +35,7 @@ class GpuEngine final : public engine::Engine {
   std::vector<float> decode(const std::vector<std::size_t>& slots,
                             const std::vector<std::int32_t>& tokens) override;
   std::size_t position(std::size_t slot) const override;
+  void rewind(std::size_t slot, std::size_t pos) override;
 
   const char* backend() const;  // "GPU (nvcc)" o "CPU emulation (threads)"
 
