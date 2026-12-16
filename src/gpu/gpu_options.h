@@ -12,6 +12,7 @@
 //   "gemm_tiles,tile=auto,min_rows=1"       -> tile según las filas de cada lineal (EXP-006 v2)
 //   "gemv,gemv_rows=16"                     -> GEMV por warp para lineales de hasta 16 filas
 //   "warp_reductions"                       -> layer norm y softmax con un warp por fila
+//   "fused_attention,attn_br=16,attn_bc=64" -> atención fusionada con softmax online (EXP-008)
 // Se combinan separando con comas; el GEMV tiene prioridad sobre los tiles cuando aplica.
 
 #include <cstddef>
@@ -38,7 +39,12 @@ struct GpuOptions {
   // #33: layer norm y softmax de la atención con un warp por fila en vez de un hilo por fila.
   bool warp_reductions = false;
 
-  bool any() const { return gemm_tiles || gemv || warp_reductions; }
+  // #32: atención fusionada con softmax online, en tiles de attn_br filas por attn_bc claves.
+  bool fused_attention = false;
+  int attn_br = 8;   // 8 o 16
+  int attn_bc = 32;  // 32 o 64 (con head_dim > 64 se usa 32)
+
+  bool any() const { return gemm_tiles || gemv || warp_reductions || fused_attention; }
 
   // Tile que usa un lineal de n filas.
   int tileFor(std::size_t n) const {

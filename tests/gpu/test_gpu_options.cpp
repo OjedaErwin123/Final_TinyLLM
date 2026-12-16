@@ -61,10 +61,20 @@ TEST(GpuOptions, OptEsLaMejorCombinacionMedida) {
   EXPECT_THROW(GpuOptions::parse("opt,gemv"), std::invalid_argument);  // "opt" va solo
 }
 
+TEST(GpuOptions, AtencionFusionada) {
+  EXPECT_EQ(GpuOptions::parse("fused_attention").describe(),
+            "fused_attention,attn_br=8,attn_bc=32");
+  const GpuOptions o = GpuOptions::parse("attn_bc=64,fused_attention,attn_br=16");
+  EXPECT_TRUE(o.any());
+  EXPECT_EQ(o.describe(), "fused_attention,attn_br=16,attn_bc=64");
+  EXPECT_EQ(GpuOptions::parse(o.describe()).describe(), o.describe());
+}
+
 TEST(GpuOptions, RechazaLoInvalido) {
   for (const char* spec :
        {"gemm", "gemm_tiles,tile=12", "gemm_tiles,tile=16x", "gemm_tiles,tile=automatico",
         "gemv,gemv_rows=0", "gemv,gemv_rows=17", "gemv_rows=4", "warp_reductions=1",
+        "fused_attention,attn_br=4", "fused_attention,attn_bc=16", "attn_br=8",
         "gemm_tiles,min_rows=0", "tile=16", "gemm_tiles,tile", "gemm_tiles=1"}) {
     EXPECT_THROW(GpuOptions::parse(spec), std::invalid_argument) << spec;
   }

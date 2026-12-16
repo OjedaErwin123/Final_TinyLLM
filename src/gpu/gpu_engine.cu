@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "gpu/attention_fused.cuh"
 #include "gpu/attention_naive.cuh"
 #include "gpu/gemm_tiled.cuh"
 #include "gpu/kv_cache.cuh"
@@ -69,7 +70,8 @@ struct GpuEngine::Impl {
     b = DeviceBuffer<float>(rows * d);
     qkv = DeviceBuffer<float>(rows * 3 * d);
     hidden = DeviceBuffer<float>(rows * 4 * d);
-    scores = DeviceBuffer<float>(rows * heads * ctx);
+    // La atención fusionada no usa la matriz de scores: con 2 048 filas y 16 cabezas son 268 MB.
+    if (!options.fused_attention) scores = DeviceBuffer<float>(rows * heads * ctx);
     capacity = rows;
   }
 
@@ -115,6 +117,9 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
   auto d_positions = copyToDevice(positions);
   auto d_rows = copyToDevice(rows);
   auto d_groups = copyToDevice(group_info);
+  DeviceBuffer<fused::TileInfo> d_tiles;
+  if (options.fused_attention)
+    d_tiles = copyToDevice(fused::makeTiles(group_info, options.attn_br));
 
   naive::embedding(W(layout.tok_emb), W(layout.pos_emb), d_tokens.data(), d_positions.data(), n, d,
                    x.data());
@@ -129,8 +134,13 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
 
     layerNorm(x.data(), W(R.ln2_w), W(R.ln2_b), n, d, a.data());
     linear(a.data(), W(R.qkv_w), W(R.qkv_b), n, d, 3 * d, qkv.data());
-    naive::attention(qkv.data(), d_rows.data(), n, config, cache.keys(l), cache.values(l),
-                     scores.data(), a.data(), options.warp_reductions);
+    if (options.fused_attention) {
+      fused::attention(qkv.data(), d_rows.data(), d_tiles.data(), d_tiles.size(), n, config,
+                       cache.keys(l), cache.values(l), a.data(), options.attn_br, options.attn_bc);
+    } else {
+      naive::attention(qkv.data(), d_rows.data(), n, config, cache.keys(l), cache.values(l),
+                       scores.data(), a.data(), options.warp_reductions);
+    }
     linear(a.data(), W(R.proj_w), W(R.proj_b), n, d, d, b.data());
     naive::addInPlace(x.data(), b.data(), n * d);
 

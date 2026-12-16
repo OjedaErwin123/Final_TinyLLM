@@ -88,7 +88,9 @@ INSTANTIATE_TEST_SUITE_P(
                       std::make_tuple(0, "gemv,gemv_rows=4,warp_reductions"),
                       std::make_tuple(5,
                                       "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,"
-                                      "warp_reductions")));
+                                      "warp_reductions"),
+                      std::make_tuple(0, "fused_attention"), std::make_tuple(5, "opt"),
+                      std::make_tuple(5, "fused_attention,attn_br=16,attn_bc=64")));
 
 TEST(GpuEngine, OpcionesInvalidasLanzan) {
   const Weights w = randomWeights(config(0), 1);

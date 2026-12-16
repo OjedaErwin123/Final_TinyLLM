@@ -32,6 +32,10 @@ std::string GpuOptions::describe() const {
   }
   if (gemv) add("gemv,gemv_rows=" + std::to_string(gemv_max_rows));
   if (warp_reductions) add("warp_reductions");
+  if (fused_attention) {
+    add("fused_attention,attn_br=" + std::to_string(attn_br) +
+        ",attn_bc=" + std::to_string(attn_bc));
+  }
   return out;
 }
 
@@ -40,7 +44,7 @@ GpuOptions GpuOptions::parse(const std::string& spec) {
   if (spec.empty() || spec == "none" || spec == "-") return o;
   if (spec == "opt") return parse(kOptPreset);
   std::stringstream ss(spec);
-  bool tile_params = false, gemv_params = false;
+  bool tile_params = false, gemv_params = false, attn_params = false;
   for (std::string item; std::getline(ss, item, ',');) {
     const std::size_t eq = item.find('=');
     const std::string key = item.substr(0, eq);
@@ -68,12 +72,30 @@ GpuOptions GpuOptions::parse(const std::string& spec) {
       gemv_params = true;
     } else if (key == "warp_reductions" && eq == std::string::npos) {
       o.warp_reductions = true;
+    } else if (key == "fused_attention" && eq == std::string::npos) {
+      o.fused_attention = true;
+    } else if (key == "attn_br" && eq != std::string::npos) {
+      o.attn_br = parseInt(key, value);
+      if (o.attn_br != 8 && o.attn_br != 16) {
+        throw std::invalid_argument("attn_br debe ser 8 o 16: " + value);
+      }
+      attn_params = true;
+    } else if (key == "attn_bc" && eq != std::string::npos) {
+      o.attn_bc = parseInt(key, value);
+      if (o.attn_bc != 32 && o.attn_bc != 64) {
+        throw std::invalid_argument("attn_bc debe ser 32 o 64: " + value);
+      }
+      attn_params = true;
     } else {
       throw std::invalid_argument("opción de GPU desconocida: '" + item + "'");
     }
   }
   if (tile_params && !o.gemm_tiles) {
     throw std::invalid_argument("tile y min_rows solo valen junto con gemm_tiles: '" + spec + "'");
+  }
+  if (attn_params && !o.fused_attention) {
+    throw std::invalid_argument("attn_br y attn_bc solo valen junto con fused_attention: '" + spec +
+                                "'");
   }
   if (gemv_params && !o.gemv) {
     throw std::invalid_argument("gemv_rows solo vale junto con gemv: '" + spec + "'");
