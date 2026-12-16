@@ -50,7 +50,7 @@ class Series(unittest.TestCase):
                      row("linear", n, "gpu", "opt", "compute", g),
                      row("linear", n, "gpu", "opt", "with_pcie", p)]
         text = crossover.table(crossover.series(rows))
-        self.assertIn("| linear | 1024 | cpu-mt | 4 rows | 16 rows | 16 rows: 16 / 2 |", text)
+        self.assertIn("| linear | 1024 | cpu-mt | 4 filas | 16 filas | 16 filas: 16 / 2 |", text)
 
 
 if __name__ == "__main__":

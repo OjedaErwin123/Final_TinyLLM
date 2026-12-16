@@ -60,7 +60,11 @@ def crossover(cpu, gpu):
     return found
 
 
+UNITS = {"rows": "filas", "bytes": "bytes"}
+
+
 def describe(size, sizes, unit):
+    unit = UNITS.get(unit, unit)
     if size is None:
         return f"no hay (CPU gana en {sizes[-1]} {unit})" if sizes else "—"
     if size == sizes[0]:
@@ -82,7 +86,7 @@ def table(data):
             f"| {kernel} | {d if d else '—'} | {s['cpu_label']} | "
             f"{describe(crossover(s['cpu'], s['compute']), sizes, s['unit']) if s['compute'] else '—'} | "
             f"{describe(crossover(s['cpu'], s['with_pcie']), sizes, s['unit'])} | "
-            f"{big} {s['unit']}: {s['cpu'][big]:.4g} / {gpu_big:.4g} |")
+            f"{big} {UNITS.get(s['unit'], s['unit'])}: {s['cpu'][big]:.4g} / {gpu_big:.4g} |")
     return "\n".join(lines)
 
 
