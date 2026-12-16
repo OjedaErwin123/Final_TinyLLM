@@ -287,7 +287,7 @@ enlazan.
   dar otros bits (`docs/models.md`, Reproducibilidad). Se actualiza el hash en
   `configs/models.json`. Las tablas de `correctitud.md` del #18 y el #27 se midieron con el
   archivo anterior; las corridas siguientes usan este.
-- **Qué se midió con el modelo equivocado:** EXP-005 (S1, S5 no, S7) y EXP-006 (S1, S7), y los
+- **Qué se midió con el modelo equivocado:** S1 y S7 de EXP-005 y de EXP-006, y los
   golden de `trained` de EXP-006. Los tiempos siguen valiendo: los dos modelos tienen la misma
   forma (d = 256, 6 capas, contexto 256) y hacen exactamente las mismas cuentas. Los golden de esas
   corridas validan el motor contra la referencia de ese modelo, pero no van al informe.
