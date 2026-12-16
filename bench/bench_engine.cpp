@@ -5,7 +5,8 @@
 //   S1  decode del modelo entrenado: ms por token con sampling top-p; batch 1; contexto 32 y 256
 //   S2  decode del modelo de escala (1024 × 12): batch 1 y 16; contexto 2048
 //   S3  prefill del modelo de escala: ms hasta el primer token; prompts de 512 y 2048
-//   S5  sampling top-p 0,9 sobre filas de logits (vocabulario 1024); batch 1 y 64
+//   S5  sampling top-p 0,9 sobre filas de logits (vocabulario 1024); batch 1 y 64. En GPU, con los
+//       logits ya en la GPU (lanzamiento y espera, como bench_torch) y aparte con las copias PCIe
 //   S6  entrenamiento BPE de 768 merges sobre el corpus completo
 //   S7  servidor: tokens por segundo con 16 clientes concurrentes (prompt 64, 64 tokens nuevos)
 // S4 (la atención sola) mide un kernel y está en bench_attention.
@@ -45,6 +46,7 @@
 #include "gpu/device_info.h"
 #include "gpu/gpu_engine.h"
 #include "gpu/gpu_options.h"
+#include "gpu/sampling_gpu.h"
 #include "sampling/rng.h"
 #include "sampling/sampler.h"
 #include "server/server.h"
@@ -224,8 +226,25 @@ void samplingScenario(std::size_t batch, const Args& args, Csv& csv) {
   std::uint64_t step = 0;
   const Stats s =
       measure(args.warmup, args.runs, [&] { sampleRows(logits, batch, vocab, step++); });
-  csv.add("S5", "top-p 0.9, vocab 1024, batch " + std::to_string(batch), Variant{"cpu-seq", {}, 1},
-          "-", s, "ms", args.runs, args.warmup);
+  const std::string c = "top-p 0.9, vocab 1024, batch " + std::to_string(batch);
+  csv.add("S5", c, Variant{"cpu-seq", {}, 1}, "-", s, "ms", args.runs, args.warmup);
+  if (std::find(args.backends.begin(), args.backends.end(), "gpu") == args.backends.end()) return;
+
+  // GPU (#28): un bloque por fila. Los logits ya están en la GPU, como en bench_torch; se mide el
+  // lanzamiento y la espera. Aparte, de punta a punta desde el host (logits y u de ida, tokens de
+  // vuelta), que es lo que paga quien tiene los logits en la CPU.
+  std::vector<float> u(batch);
+  for (std::size_t b = 0; b < batch; ++b) u[b] = sampling::uniform01(0, b, 0);
+  gpu::GpuSampler sampler;
+  sampler.upload(logits.data(), batch, vocab, u.data());
+  const Stats resident = measure(args.warmup, args.runs, [&] { sampler.run(kTopP); });
+  csv.add("S5", c, Variant{"gpu", {}, 1}, "-", resident, "ms", args.runs, args.warmup);
+  const Stats copies = measure(args.warmup, args.runs, [&] {
+    volatile std::int32_t sink = sampler.sample(logits.data(), batch, vocab, kTopP, u.data())[0];
+    (void)sink;
+  });
+  csv.add("S5", c + ", with PCIe copies", Variant{"gpu", {}, 1}, "-", copies, "ms", args.runs,
+          args.warmup);
 }
 
 std::string readFile(const std::string& path) {
