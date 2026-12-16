@@ -36,6 +36,18 @@ class Build(unittest.TestCase):
         self.assertTrue(s1["torch gpu (eager)"].startswith("3.00"))
         self.assertIn("HF tokenizers (cpu)", rows[1][2])
 
+    def test_variantes_optimizadas_van_despues_de_la_base_con_sus_opciones(self):
+        ours = [row(scenario="S3", case="prompt 512", backend="gpu", implementation="opt",
+                    options="gemm_tiles,tile=32,min_rows=2", median="40"),
+                row(scenario="S3", case="prompt 512", backend="gpu", implementation="opt",
+                    options="gemm_tiles,tile=16,min_rows=2", median="50"),
+                row(scenario="S3", case="prompt 512", backend="gpu", implementation="naive",
+                    options="-", median="3000")]
+        columns, rows = scoreboard.build(ours, [], [])
+        self.assertEqual(columns, ["gpu (naive)", "gpu (opt: gemm_tiles,tile=32,min_rows=2)",
+                                   "gpu (opt: gemm_tiles,tile=16,min_rows=2)"])
+        self.assertTrue(rows[0][2]["gpu (opt: gemm_tiles,tile=16,min_rows=2)"].startswith("50.00"))
+
     def test_markdown_marca_lo_que_falta(self):
         columns, rows = scoreboard.build(
             [row(scenario="S3", case="prompt 512", backend="gpu", implementation="naive")],

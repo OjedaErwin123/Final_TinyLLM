@@ -14,7 +14,15 @@ import re
 from collections import OrderedDict
 
 ORDER = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
-OUR_COLUMNS = [("cpu-seq", "seq"), ("cpu-mt", "mt"), ("gpu", "naive"), ("gpu", "opt")]
+BASE_COLUMNS = ["cpu-seq (seq)", "cpu-mt (mt)", "gpu (naive)"]
+
+
+def our_column(row):
+    """Nombre de la columna de una fila nuestra; las variantes optimizadas llevan sus opciones."""
+    options = row.get("options") or "-"  # los CSV anteriores al #30 no tienen la columna
+    if options == "-":
+        return f"{row['backend']} ({row['implementation']})"
+    return f"{row['backend']} ({row['implementation']}: {options})"
 
 
 def normalize_case(scenario, case):
@@ -45,8 +53,12 @@ def build(ours, torch_gpu, torch_cpu):
         table.setdefault(key, {})[column] = fmt(row)
         units[key] = row["unit"]
 
+    ours_order = []
     for row in ours:
-        put(row["scenario"], row["case"], f"{row['backend']} ({row['implementation']})", row)
+        column = our_column(row)
+        if column not in ours_order:
+            ours_order.append(column)
+        put(row["scenario"], row["case"], column, row)
     # S6 de PyTorch son los HF tokenizers en CPU, sin importar el --device de la corrida.
     for device, rows in (("cpu", torch_cpu), ("gpu", torch_gpu)):
         for row in rows:
@@ -54,7 +66,10 @@ def build(ours, torch_gpu, torch_cpu):
             put(row["scenario"], row["case"], column, row)
 
     present = {c for cells in table.values() for c in cells}
-    columns = [f"{b} ({i})" for b, i in OUR_COLUMNS if f"{b} ({i})" in present]
+    # Primero las líneas base, después nuestras variantes en el orden en que se midieron y al
+    # final PyTorch.
+    columns = [c for c in BASE_COLUMNS if c in present]
+    columns += [c for c in ours_order if c not in columns]
     columns += sorted(c for c in present if c not in columns)
     keys = sorted(table, key=lambda k: (ORDER.index(k[0]) if k[0] in ORDER else 99, list(table).index(k)))
     rows = [(k, units[k], table[k]) for k in keys]

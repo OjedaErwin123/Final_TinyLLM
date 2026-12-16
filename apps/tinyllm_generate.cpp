@@ -2,8 +2,9 @@
 //
 //   tinyllm_generate --weights <weights.bin> --tokenizer <tokenizer.txt> --prompt "texto"
 //                    [--max-new N] [--greedy] [--temperature T] [--top-k K] [--top-p P]
-//                    [--seed S] [--backend cpu|gpu]
+//                    [--seed S] [--backend cpu|gpu] [--gpu-opts OPCIONES]
 //
+// --gpu-opts: optimizaciones del motor GPU, formato de gpu/gpu_options.h (p. ej. "gemm_tiles").
 // Imprime el texto (prompt + continuación) y, aparte, cuántos tokens se generaron, por qué paró
 // la generación y el tiempo. Sin --greedy, por defecto: temperatura 1, sin top-k, top-p 0,9.
 
@@ -28,7 +29,7 @@ int usage() {
   std::cerr << "uso: tinyllm_generate --weights <weights.bin> --tokenizer <tokenizer.txt>"
                " --prompt \"texto\"\n"
                "                        [--max-new N] [--greedy] [--temperature T] [--top-k K]"
-               " [--top-p P] [--seed S] [--backend cpu|gpu]\n";
+               " [--top-p P] [--seed S] [--backend cpu|gpu] [--gpu-opts OPCIONES]\n";
   return 2;
 }
 
@@ -36,7 +37,7 @@ int usage() {
 
 int main(int argc, char** argv) {
   namespace gen = tinyllm::generation;
-  std::string weights, tokenizer, prompt, backend = "cpu";
+  std::string weights, tokenizer, prompt, backend = "cpu", gpu_opts;
   bool has_prompt = false;
   gen::Request request;
   request.params.top_p = 0.9f;
@@ -66,6 +67,8 @@ int main(int argc, char** argv) {
         request.params.top_p = std::stof(next());
       } else if (a == "--seed") {
         request.seed = std::stoull(next());
+      } else if (a == "--gpu-opts") {
+        gpu_opts = next();
       } else if (a == "--backend") {
         backend = next();
       } else {
@@ -83,7 +86,8 @@ int main(int argc, char** argv) {
     if (backend == "cpu") {
       engine = std::make_unique<tinyllm::engine::CpuSeqEngine>(w, 1);
     } else if (backend == "gpu") {
-      engine = std::make_unique<tinyllm::gpu::GpuEngine>(w, 1);
+      engine = std::make_unique<tinyllm::gpu::GpuEngine>(w, 1,
+                                                         tinyllm::gpu::GpuOptions::parse(gpu_opts));
     } else {
       std::cerr << "backend desconocido: " << backend << '\n';
       return usage();
