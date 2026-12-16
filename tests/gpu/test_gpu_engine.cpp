@@ -82,7 +82,8 @@ INSTANTIATE_TEST_SUITE_P(VentanasYOpciones, GpuEngineVsCpu,
                          ::testing::Values(std::make_tuple(0, "none"), std::make_tuple(5, "none"),
                                            std::make_tuple(0, "gemm_tiles,tile=8,min_rows=1"),
                                            std::make_tuple(5, "gemm_tiles,tile=16"),
-                                           std::make_tuple(0, "gemm_tiles,tile=32,min_rows=1")));
+                                           std::make_tuple(0, "gemm_tiles,tile=32,min_rows=1"),
+                                           std::make_tuple(5, "gemm_tiles,tile=auto,min_rows=1")));
 
 TEST(GpuEngine, OpcionesInvalidasLanzan) {
   const Weights w = randomWeights(config(0), 1);

@@ -33,9 +33,21 @@ TEST(GpuOptions, DescribeEsLaFormaNormalYVuelveAParsearse) {
   EXPECT_EQ(again.gemm_min_rows, 1);
 }
 
+TEST(GpuOptions, TileAutoSegunLasFilas) {
+  const GpuOptions o = GpuOptions::parse("gemm_tiles,tile=auto,min_rows=1");
+  EXPECT_EQ(o.describe(), "gemm_tiles,tile=auto,min_rows=1");
+  EXPECT_EQ(GpuOptions::parse(o.describe()).gemm_tile, GpuOptions::kAutoTile);
+  EXPECT_EQ(o.tileFor(1), 16);
+  EXPECT_EQ(o.tileFor(31), 16);
+  EXPECT_EQ(o.tileFor(32), 32);
+  EXPECT_EQ(o.tileFor(2048), 32);
+  EXPECT_EQ(GpuOptions::parse("gemm_tiles,tile=8").tileFor(2048), 8);  // fijo: no depende de n
+}
+
 TEST(GpuOptions, RechazaLoInvalido) {
-  for (const char* spec : {"gemm", "gemm_tiles,tile=12", "gemm_tiles,tile=16x",
-                           "gemm_tiles,min_rows=0", "tile=16", "gemm_tiles,tile", "gemm_tiles=1"}) {
+  for (const char* spec :
+       {"gemm", "gemm_tiles,tile=12", "gemm_tiles,tile=16x", "gemm_tiles,tile=automatico",
+        "gemm_tiles,min_rows=0", "tile=16", "gemm_tiles,tile", "gemm_tiles=1"}) {
     EXPECT_THROW(GpuOptions::parse(spec), std::invalid_argument) << spec;
   }
 }

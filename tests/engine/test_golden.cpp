@@ -45,7 +45,7 @@ float topTwoGap(const float* logits, std::size_t n) {
 }
 
 // kGpuTiles: gpu con la GEMM con tiles (#30) también en el decode de una fila, para que todos los
-// lineales pasen por ella.
+// lineales pasen por ella; tile auto, así los prompts largos usan 32 y el resto 16.
 enum class Backend { kCpu, kGpu, kGpuTiles };
 
 const char* backendName(Backend b) {
@@ -56,7 +56,7 @@ std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w, std::size_
   if (backend == Backend::kGpu) return std::make_unique<gpu::GpuEngine>(w, 1);
   if (backend == Backend::kGpuTiles) {
     return std::make_unique<gpu::GpuEngine>(
-        w, 1, gpu::GpuOptions::parse("gemm_tiles,tile=16,min_rows=1"));
+        w, 1, gpu::GpuOptions::parse("gemm_tiles,tile=auto,min_rows=1"));
   }
   return std::make_unique<CpuEngine>(w, 1, threads);
 }

@@ -37,7 +37,7 @@ struct GpuEngine::Impl {
   void linear(const float* src, const float* w, const float* bias, std::size_t n, std::size_t in,
               std::size_t out, float* dst) const {
     if (options.gemm_tiles && n >= static_cast<std::size_t>(options.gemm_min_rows)) {
-      tiled::linear(src, w, bias, n, in, out, dst, options.gemm_tile);
+      tiled::linear(src, w, bias, n, in, out, dst, options.tileFor(n));
     } else {
       naive::linear(src, w, bias, n, in, out, dst);
     }
@@ -150,7 +150,8 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
 GpuEngine::GpuEngine(const engine::Weights& weights, std::size_t slots, GpuOptions options) {
   if (slots == 0) throw std::invalid_argument("el motor necesita al menos un slot");
   if (options.gemm_tiles &&
-      ((options.gemm_tile != 8 && options.gemm_tile != 16 && options.gemm_tile != 32) ||
+      ((options.gemm_tile != GpuOptions::kAutoTile && options.gemm_tile != 8 &&
+        options.gemm_tile != 16 && options.gemm_tile != 32) ||
        options.gemm_min_rows < 1)) {
     throw std::invalid_argument("opciones de GEMM inválidas: " + options.describe());
   }
