@@ -59,7 +59,8 @@ set(TINYLLM_GPU_SOURCES
   gpu/bpe_gpu.cu
   gpu/device_info.cu
   gpu/gemm_tiled.cu
-  gpu/warp_ops.cu)
+  gpu/warp_ops.cu
+  gpu/attention_fused.cu)
 tinyllm_cuda_sources(${TINYLLM_GPU_SOURCES})
 add_library(tinyllm_gpu STATIC ${TINYLLM_GPU_SOURCES} gpu/gpu_options.cpp)
 target_link_libraries(tinyllm_gpu PUBLIC tinyllm_gpu_runtime tinyllm_engine tinyllm_tokenizer

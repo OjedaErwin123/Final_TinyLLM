@@ -57,15 +57,42 @@ TEST(GpuOptions, GemvYReduccionesPorWarp) {
 
 TEST(GpuOptions, OptEsLaMejorCombinacionMedida) {
   EXPECT_EQ(GpuOptions::parse("opt").describe(),
-            "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions");
+            "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions,"
+            "fused_attention,attn_br=16,attn_bc=32,attn_min_rows=2");
   EXPECT_THROW(GpuOptions::parse("opt,gemv"), std::invalid_argument);  // "opt" va solo
+}
+
+TEST(GpuOptions, AtencionFusionada) {
+  EXPECT_EQ(GpuOptions::parse("fused_attention").describe(),
+            "fused_attention,attn_br=16,attn_bc=32,attn_min_rows=2");
+  const GpuOptions o = GpuOptions::parse("attn_bc=64,fused_attention,attn_min_rows=1,attn_br=8");
+  EXPECT_TRUE(o.any());
+  EXPECT_EQ(o.attn_min_rows, 1);
+  EXPECT_EQ(o.describe(), "fused_attention,attn_br=8,attn_bc=64,attn_min_rows=1");
+  EXPECT_EQ(GpuOptions::parse(o.describe()).describe(), o.describe());
+}
+
+TEST(GpuOptions, FusionadaSoloDesdeAttnMinRows) {
+  const GpuOptions hibrida = GpuOptions::parse("fused_attention");  // attn_min_rows = 2
+  EXPECT_FALSE(hibrida.fusedAttentionFor(1));                       // decode: naive
+  EXPECT_TRUE(hibrida.fusedAttentionFor(2));
+  EXPECT_TRUE(hibrida.fusedAttentionFor(2048));
+  EXPECT_TRUE(GpuOptions::parse("fused_attention,attn_min_rows=1").fusedAttentionFor(1));
+  const GpuOptions umbral = GpuOptions::parse("fused_attention,attn_min_rows=64");
+  EXPECT_FALSE(umbral.fusedAttentionFor(63));
+  EXPECT_TRUE(umbral.fusedAttentionFor(64));
+  EXPECT_FALSE(GpuOptions::parse("gemm_tiles,gemv,warp_reductions").fusedAttentionFor(2048));
+  EXPECT_FALSE(GpuOptions::parse("opt").fusedAttentionFor(1));  // opt: el decode va por la naive
+  EXPECT_TRUE(GpuOptions::parse("opt").fusedAttentionFor(2048));
 }
 
 TEST(GpuOptions, RechazaLoInvalido) {
   for (const char* spec :
        {"gemm", "gemm_tiles,tile=12", "gemm_tiles,tile=16x", "gemm_tiles,tile=automatico",
         "gemv,gemv_rows=0", "gemv,gemv_rows=17", "gemv_rows=4", "warp_reductions=1",
-        "gemm_tiles,min_rows=0", "tile=16", "gemm_tiles,tile", "gemm_tiles=1"}) {
+        "fused_attention,attn_br=4", "fused_attention,attn_bc=16", "attn_br=8",
+        "fused_attention,attn_min_rows=0", "attn_min_rows=2", "gemm_tiles,min_rows=0", "tile=16",
+        "gemm_tiles,tile", "gemm_tiles=1"}) {
     EXPECT_THROW(GpuOptions::parse(spec), std::invalid_argument) << spec;
   }
 }

@@ -5,6 +5,7 @@ tinyllm_add_test(test_gpu_attention_naive gpu/test_attention_naive.cu LIBS tinyl
 tinyllm_add_test(test_gpu_engine gpu/test_gpu_engine.cpp LIBS tinyllm_gpu)
 tinyllm_add_test(test_gemm_tiled gpu/test_gemm_tiled.cu LIBS tinyllm_gpu tinyllm_engine)
 tinyllm_add_test(test_warp_ops gpu/test_warp_ops.cu LIBS tinyllm_gpu tinyllm_engine)
+tinyllm_add_test(test_attention_fused gpu/test_attention_fused.cu LIBS tinyllm_gpu)
 tinyllm_add_test(test_gpu_options gpu/test_gpu_options.cpp LIBS tinyllm_gpu)
 tinyllm_add_test(test_bpe_gpu gpu/test_bpe_gpu.cu LIBS tinyllm_gpu tinyllm_tokenizer TIMEOUT 600)
 target_compile_definitions(test_bpe_gpu PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")

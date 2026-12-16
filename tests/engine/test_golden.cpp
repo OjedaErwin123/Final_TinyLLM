@@ -48,7 +48,9 @@ float topTwoGap(const float* logits, std::size_t n) {
 // lineales pasen por ella; tile auto, así los prompts largos usan 32 y el resto 16.
 // kGpuOpt: todas las optimizaciones del M7 hasta ahora (EXP-007): tiles, GEMV hasta 16 filas y
 // reducciones por warp.
-enum class Backend { kCpu, kGpu, kGpuTiles, kGpuOpt };
+// kGpuFused: el atajo "opt" tal como se entrega (desde EXP-008 v2 incluye la atención fusionada en
+// el prefill), con GEMV hasta 4 filas.
+enum class Backend { kCpu, kGpu, kGpuTiles, kGpuOpt, kGpuFused };
 
 const char* backendName(Backend b) {
   switch (b) {
@@ -60,6 +62,8 @@ const char* backendName(Backend b) {
       return "gpu-tiles";
     case Backend::kGpuOpt:
       return "gpu-opt";
+    case Backend::kGpuFused:
+      return "gpu-fused";
   }
   return "?";
 }
@@ -75,6 +79,9 @@ std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w, std::size_
         w, 1,
         gpu::GpuOptions::parse(
             "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions"));
+  }
+  if (backend == Backend::kGpuFused) {
+    return std::make_unique<gpu::GpuEngine>(w, 1, gpu::GpuOptions::parse("opt"));
   }
   return std::make_unique<CpuEngine>(w, 1, threads);
 }
@@ -190,6 +197,18 @@ TEST(Golden, VentanaDeslizanteGpuOpt) {
 
 TEST(Golden, Escala1024x12GpuOpt) {
   checkModel("scale_1024x12", 1, Backend::kGpuOpt);
+}
+
+TEST(Golden, ModeloEntrenadoGpuFused) {
+  checkModel("trained", 1, Backend::kGpuFused);
+}
+
+TEST(Golden, VentanaDeslizanteGpuFused) {
+  checkModel("test_256x2_w100", 1, Backend::kGpuFused);
+}
+
+TEST(Golden, Escala1024x12GpuFused) {
+  checkModel("scale_1024x12", 1, Backend::kGpuFused);
 }
 
 TEST(Golden, Escala1024x12) {

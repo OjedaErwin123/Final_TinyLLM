@@ -12,6 +12,8 @@
 //   "gemm_tiles,tile=auto,min_rows=1"       -> tile según las filas de cada lineal (EXP-006 v2)
 //   "gemv,gemv_rows=16"                     -> GEMV por warp para lineales de hasta 16 filas
 //   "warp_reductions"                       -> layer norm y softmax con un warp por fila
+//   "fused_attention,attn_br=16,attn_bc=64" -> atención fusionada con softmax online (EXP-008)
+//   "fused_attention,attn_min_rows=1"       -> fusionada también en el decode (EXP-008 v1)
 // Se combinan separando con comas; el GEMV tiene prioridad sobre los tiles cuando aplica.
 
 #include <cstddef>
@@ -38,7 +40,21 @@ struct GpuOptions {
   // #33: layer norm y softmax de la atención con un warp por fila en vez de un hilo por fila.
   bool warp_reductions = false;
 
-  bool any() const { return gemm_tiles || gemv || warp_reductions; }
+  // #32: atención fusionada con softmax online, en tiles de attn_br filas por attn_bc claves.
+  bool fused_attention = false;
+  int attn_br = 16;  // 8 o 16; EXP-008: 16 gana en S3 2048 (1 138 contra 1 163 ms)
+  int attn_bc = 32;  // 32 o 64 (con head_dim > 64 se usa 32)
+  // Filas del grupo más grande de una llamada desde las que se usa la fusionada; con menos va la
+  // naive (con warp_reductions si está prendido). EXP-008 v1: en el decode (grupos de 1 fila) la
+  // fusionada usa 1 de las BR filas de cada tile y pierde 2,2×. Con 1 se usa siempre.
+  int attn_min_rows = 2;
+
+  bool any() const { return gemm_tiles || gemv || warp_reductions || fused_attention; }
+
+  // Si una llamada cuyo grupo más grande tiene `rows` filas usa la atención fusionada.
+  bool fusedAttentionFor(std::size_t rows) const {
+    return fused_attention && rows >= static_cast<std::size_t>(attn_min_rows);
+  }
 
   // Tile que usa un lineal de n filas.
   int tileFor(std::size_t n) const {
@@ -50,10 +66,11 @@ struct GpuOptions {
   // o "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions".
   std::string describe() const;
 
-  // "opt": la mejor combinación medida hasta ahora (EXP-007 v2). Se expande al parsear, así el CSV
-  // siempre dice las opciones concretas.
+  // "opt": la mejor combinación medida hasta ahora (EXP-007 v2 más la atención fusionada de
+  // EXP-008 v2). Se expande al parsear, así el CSV siempre dice las opciones concretas.
   static constexpr const char* kOptPreset =
-      "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions";
+      "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions,"
+      "fused_attention,attn_br=16,attn_bc=32,attn_min_rows=2";
 
   // Lanza std::invalid_argument ante una opción desconocida o un valor fuera de rango.
   static GpuOptions parse(const std::string& spec);

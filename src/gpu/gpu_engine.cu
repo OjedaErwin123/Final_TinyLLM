@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "gpu/attention_fused.cuh"
 #include "gpu/attention_naive.cuh"
 #include "gpu/gemm_tiled.cuh"
 #include "gpu/kv_cache.cuh"
@@ -62,15 +63,22 @@ struct GpuEngine::Impl {
   void ensureRows(std::size_t rows) {
     if (rows <= capacity) return;
     const std::size_t d = static_cast<std::size_t>(config.d_model);
-    const std::size_t heads = static_cast<std::size_t>(config.n_heads);
-    const std::size_t ctx = static_cast<std::size_t>(config.context);
     x = DeviceBuffer<float>(rows * d);
     a = DeviceBuffer<float>(rows * d);
     b = DeviceBuffer<float>(rows * d);
     qkv = DeviceBuffer<float>(rows * 3 * d);
     hidden = DeviceBuffer<float>(rows * 4 * d);
-    scores = DeviceBuffer<float>(rows * heads * ctx);
     capacity = rows;
+  }
+
+  // Matriz de scores de la atención naive. Aparte de ensureRows porque con fused_attention solo la
+  // usan las llamadas que van por la naive (el decode): con 2 048 filas y 16 cabezas son 268 MB.
+  void ensureScores(std::size_t rows) {
+    if (rows <= scores_capacity) return;
+    const std::size_t heads = static_cast<std::size_t>(config.n_heads);
+    const std::size_t ctx = static_cast<std::size_t>(config.context);
+    scores = DeviceBuffer<float>(rows * heads * ctx);
+    scores_capacity = rows;
   }
 
   struct Group {
@@ -86,7 +94,7 @@ struct GpuEngine::Impl {
   DeviceBuffer<float> weights;
   DeviceKvCache cache;
   std::vector<std::size_t> pos;
-  std::size_t capacity = 0;
+  std::size_t capacity = 0, scores_capacity = 0;
   DeviceBuffer<float> x, a, b, qkv, hidden, scores;
 };
 
@@ -115,6 +123,17 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
   auto d_positions = copyToDevice(positions);
   auto d_rows = copyToDevice(rows);
   auto d_groups = copyToDevice(group_info);
+  // La API nunca mezcla prefill y decode en una llamada (forward y prefill son 1 grupo, decode son
+  // grupos de 1 fila), así que la atención se elige por llamada con el grupo más grande.
+  std::size_t max_group_rows = 0;
+  for (const Group& g : groups) max_group_rows = std::max(max_group_rows, g.rows);
+  const bool fused_now = options.fusedAttentionFor(max_group_rows);
+  DeviceBuffer<fused::TileInfo> d_tiles;
+  if (fused_now) {
+    d_tiles = copyToDevice(fused::makeTiles(group_info, options.attn_br));
+  } else {
+    ensureScores(n);
+  }
 
   naive::embedding(W(layout.tok_emb), W(layout.pos_emb), d_tokens.data(), d_positions.data(), n, d,
                    x.data());
@@ -129,8 +148,13 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
 
     layerNorm(x.data(), W(R.ln2_w), W(R.ln2_b), n, d, a.data());
     linear(a.data(), W(R.qkv_w), W(R.qkv_b), n, d, 3 * d, qkv.data());
-    naive::attention(qkv.data(), d_rows.data(), n, config, cache.keys(l), cache.values(l),
-                     scores.data(), a.data(), options.warp_reductions);
+    if (fused_now) {
+      fused::attention(qkv.data(), d_rows.data(), d_tiles.data(), d_tiles.size(), n, config,
+                       cache.keys(l), cache.values(l), a.data(), options.attn_br, options.attn_bc);
+    } else {
+      naive::attention(qkv.data(), d_rows.data(), n, config, cache.keys(l), cache.values(l),
+                       scores.data(), a.data(), options.warp_reductions);
+    }
     linear(a.data(), W(R.proj_w), W(R.proj_b), n, d, d, b.data());
     naive::addInPlace(x.data(), b.data(), n * d);
 
