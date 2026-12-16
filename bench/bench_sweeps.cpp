@@ -12,6 +12,10 @@
 //                        (prompt 64, 64 tokens nuevos), con el modelo entrenado; y la memoria del
 //                        KV cache con esos slots, calculada con el layout del caché (scenario
 //                        kv_memory, en MiB) para el modelo entrenado y para scale_1024x12.
+//   tokenizer    §6.2.5  entrenamiento BPE de 256, 512 y 768 merges sobre el corpus completo y
+//                        encode del corpus completo con los merges de --tokenizer, en cpu-seq y
+//                        GPU. No hay CPU-mt del tokenizer (limitación del informe). Hugging Face
+//                        tokenizers, la referencia, lo mide python/hf_tokenizer_bench.py.
 //   concurrency  §6.2.6  tokens/s y latencia por request (p50 y p95 del total y del primer token)
 //                        con 1, 4 y 16 hilos cliente, cada uno con 4 requests seguidos, contra un
 //                        servidor de 16 slots. El costo de las métricas con atómicos o mutex lo
@@ -22,9 +26,10 @@
 // modelo de escala tarda minutos por corrida. Mediana de --runs después de --warmup; si una corrida
 // tarda más de 1 s, se hacen 3 después de 1 (la columna runs lo dice).
 //
-//   bench_sweeps --models DIR [--only prefill,decode,batching,concurrency]
+//   bench_sweeps --models DIR [--only prefill,decode,batching,tokenizer,concurrency]
 //                [--backends cpu-seq,cpu-mt,gpu] [--threads 2] [--gpu-opts opt]
 //                [--cpu-models trained,scale_512x12] [--cpu-max-tokens 512]
+//                [--corpus data/corpus.txt] [--tokenizer data/tokenizer.txt]
 //                [--runs 10] [--warmup 3] [--csv F]
 
 #include <algorithm>
@@ -37,7 +42,10 @@
 
 #include "bench_common.h"
 #include "engine/kv_cache.h"
+#include "gpu/bpe_gpu.h"
 #include "server/server.h"
+#include "tokenizer/bpe_train.h"
+#include "tokenizer/tokenizer.h"
 
 namespace {
 
@@ -46,7 +54,8 @@ using namespace tinyllm::bench;
 
 struct Args {
   std::string models, csv;
-  std::set<std::string> only = {"prefill", "decode", "batching", "concurrency"};
+  std::string corpus = "data/corpus.txt", tokenizer = "data/tokenizer.txt";
+  std::set<std::string> only = {"prefill", "decode", "batching", "tokenizer", "concurrency"};
   std::vector<std::string> backends = {"cpu-seq", "cpu-mt", "gpu"};
   std::size_t threads = 2;
   std::vector<gpu::GpuOptions> gpu_configs = {gpu::GpuOptions::parse("opt")};
@@ -240,6 +249,39 @@ void batchingSweep(const Args& a, Csv& csv) {
   }
 }
 
+// §6.2.5: entrenamiento con 256, 512 y 768 merges y encode del corpus completo. El entrenamiento
+// de 768 merges en cpu-seq tarda segundos: como bench_torch, a lo sumo 3 corridas tras 1.
+void tokenizerSweep(const Args& a, Csv& csv) {
+  const std::string text = readFile(a.corpus);
+  const tokenizer::Tokenizer tok = tokenizer::Tokenizer::load(a.tokenizer);
+  const std::string mb = std::to_string(static_cast<double>(text.size()) / 1e6).substr(0, 4);
+  const int runs = std::min(a.runs, 3), warmup = 1;
+  for (const std::string& backend : a.backends) {
+    if (backend == "cpu-mt") continue;  // no hay entrenamiento ni encode multihilo
+    const Variant v{backend, {}, 1};
+    std::printf("== tokenizer %s\n", backend.c_str());
+    for (const std::size_t merges : {256u, 512u, 768u}) {
+      const Stats s = measure(warmup, runs, [&] {
+        if (backend == "gpu") {
+          gpu::trainBpeGpu(text, merges);
+        } else {
+          tokenizer::trainBpe(text, merges);
+        }
+      });
+      csv.add("tokenizer", "train " + std::to_string(merges) + " merges, " + mb + " MB", v, "-", s,
+              "ms", runs, warmup);
+    }
+    std::size_t tokens = 0;
+    const Measured enc = measureAdaptive(a, [&] {
+      tokens =
+          backend == "gpu" ? gpu::encodeGpu(text, tok.merges()).size() : tok.encode(text).size();
+    });
+    csv.add("tokenizer", "encode " + mb + " MB", v, "-", enc.stats, "ms", enc.runs, enc.warmup);
+    std::printf("  %zu tokens, %.1f MB/s\n", tokens,
+                static_cast<double>(text.size()) / 1e3 / enc.stats.median);
+  }
+}
+
 double percentile(std::vector<double> v, double p) {
   std::sort(v.begin(), v.end());
   const double pos = p * static_cast<double>(v.size() - 1);
@@ -331,6 +373,10 @@ int main(int argc, char** argv) {
         a.cpu_models = splitSet(next());
       } else if (arg == "--cpu-max-tokens") {
         a.cpu_max_tokens = std::stoul(next());
+      } else if (arg == "--corpus") {
+        a.corpus = next();
+      } else if (arg == "--tokenizer") {
+        a.tokenizer = next();
       } else if (arg == "--runs") {
         a.runs = std::stoi(next());
       } else if (arg == "--warmup") {
@@ -352,6 +398,7 @@ int main(int argc, char** argv) {
     if (a.only.count("prefill")) prefillSweep(a, csv);
     if (a.only.count("decode")) decodeSweep(a, csv);
     if (a.only.count("batching")) batchingSweep(a, csv);
+    if (a.only.count("tokenizer")) tokenizerSweep(a, csv);
     if (a.only.count("concurrency")) concurrencySweep(a, csv);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());

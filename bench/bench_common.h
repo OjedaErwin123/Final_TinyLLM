@@ -150,4 +150,12 @@ inline void sampleRows(const std::vector<float>& logits, std::size_t rows, std::
   (void)sink;
 }
 
+inline std::string readFile(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) throw std::runtime_error("no se pudo abrir " + path);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
 }  // namespace tinyllm::bench

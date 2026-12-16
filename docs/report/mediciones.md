@@ -247,6 +247,76 @@ En el modelo de escala, la memoria del caché, y no el cómputo, es lo que limit
   línea de caché del contador rebota entre núcleos.
 - **`relaxed` no gana nada medible** sobre el orden por defecto en x86.
 
-Incluso el peor caso (85 ns) es un 0,014 % de los 0,6 ms por token del servidor en GPU. La
+**Segunda sesión:** se repitió en la corrida del tokenizer (commit `1e1ee21`, guardada en
+`data/s62_metrics_1e1ee21.csv`). Las conclusiones se mantienen, pero los números del mutex
+cambian mucho entre sesiones:
+- el atómico vuelve a dar ~9 ns en todos los casos, y con 2 lectores da 9,5 ns en vez de 19,8;
+- el mutex con lectores sin pausa da 207 y 253 ns, en vez de 65 y 85.
+
+La planificación de los 3 hilos en los 2 vCPU de la VM cambia entre sesiones, y el mutex, que
+bloquea, es el que lo sufre. El atómico casi no se entera.
+
+Incluso el peor caso medido (253 ns) es un 0,04 % de los 0,6 ms por token del servidor en GPU. La
 diferencia importa en el diseño (el scheduler no se bloquea esperando a un lector), pero no en el
 throughput.
+
+## 6.2.5 — Tokenizer
+
+- **Commit:** `1e1ee21` (PR #77).
+- **Sesión:** 2026-12-16, 23:26 UTC, a 1 590 MHz.
+- **Datos:** `data/s62_tokenizer.csv` (propio) y `data/s62_tokenizer_hf.csv` (Hugging Face
+  tokenizers 0.23.3).
+- **Corpus:** el completo, de 2,16 MB.
+- **Corridas:** el entrenamiento se midió con 3 corridas después de 1 de calentamiento, como el S6
+  de `bench_torch`. No hay CPU-mt del tokenizer: es una limitación.
+
+| | cpu-seq | GPU | Hugging Face (CPU, 2 hilos) |
+|---|---:|---:|---:|
+| Entrenar 256 merges | 2 631 ms | 114 ms | 1 044 ms |
+| Entrenar 512 merges | 5 087 ms | 176 ms | 1 053 ms |
+| Entrenar 768 merges | 7 905 ms | **240 ms** | 1 718 ms |
+| Encode del corpus | **84 ms** (26 MB/s) | 244 ms (8,9 MB/s) | 1 600 ms un texto; 1 446 ms por líneas (904–1 723) |
+
+### Entrenamiento: la GPU gana 33×, y también le gana 7× a Hugging Face
+
+Lo que explica los tres números es el algoritmo, no solo el hardware.
+
+- **El propio (CPU y GPU)** hace, en cada merge, una pasada completa sobre el texto: cuenta todos
+  los pares, elige el mejor y lo fusiona en todo el texto (ADR-0004, `bpe_train.h`). El costo es
+  merges × texto.
+  - En CPU son unos 10 ms por merge: crece lineal, de 2,6 s a 7,9 s.
+  - En GPU, cada pasada es un histograma con atómicos más un scan, en paralelo sobre los 2,16 MB.
+    Hay unos 50 ms fijos y unos 0,25 ms por merge (de 114 a 240 ms).
+- **Hugging Face** cuenta una vez las palabras únicas después de pre-tokenizar y después fusiona
+  sobre ese diccionario, actualizando las cuentas de los pares de forma incremental. Por eso
+  entrenar 256 o 512 merges le cuesta casi lo mismo (~1,05 s): domina contar las palabras, no los
+  merges.
+
+Con el mismo algoritmo de pasadas completas, la GPU es 33× más rápida que la CPU. Pero un algoritmo
+mejor en CPU (el de Hugging Face) ya es 4,6× más rápido que nuestra CPU. La GPU gana igual porque
+cada pasada es un "map + histograma" sobre millones de bytes, justo lo que la GPU hace bien.
+
+**Pregunta 7 de §6.7:** sí conviene hacer en la GPU el conteo de pares y el merge del
+entrenamiento, porque son pasadas masivas e independientes por byte. Lo que conviene más en la CPU
+es cambiar el algoritmo al de diccionario de palabras.
+
+### Encode: la CPU gana
+
+- **CPU (84 ms):** trabaja pre-token por pre-token y solo aplica los merges de cada trozo.
+- **GPU (244 ms):** repite el algoritmo del entrenamiento, 768 pasadas sobre todo el texto (§6.2.1:
+  piso de ~54 ms aunque el texto sea de 1 KB).
+- **Hugging Face (1,4 a 1,6 s):** es el más lento de los tres. Hace más trabajo por token: guarda
+  offsets y alineaciones y hace la conversión ByteLevel. Con un solo texto de 2 MB no reparte entre
+  hilos. Por líneas con `encode_batch` usa los 2 vCPU, pero el rango (904–1 723 ms) muestra que se
+  pelea con la VM.
+
+**El encode no conviene en la GPU** tal como está. Para ganarle a la CPU necesitaría trabajar por
+pre-token (un hilo o un warp por trozo aplicando sus merges), no por pasadas globales.
+
+### Comparación con Hugging Face: dos aclaraciones
+
+- **La pre-tokenización es distinta:** expresión regular de GPT-2 contra los límites de palabra de
+  ADR-0004. El vocabulario aprendido no es el mismo.
+- **Los hilos son distintos:** Hugging Face usa los 2 hilos; el propio en CPU, uno.
+
+Es un punto de referencia, no una carrera con el mismo trabajo.
