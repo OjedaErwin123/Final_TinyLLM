@@ -57,5 +57,45 @@ class Build(unittest.TestCase):
         self.assertEqual(text.count("\n"), 4)
 
 
+class Summary(unittest.TestCase):
+    def test_mejor_nuestro_contra_torch_eager_y_compilado(self):
+        ours = [row(scenario="S3", case="prompt 512", backend="gpu", implementation="naive",
+                    median="300"),
+                row(scenario="S3", case="prompt 512", backend="gpu", implementation="opt",
+                    options="gemm_tiles", median="200"),
+                row(scenario="S3", case="prompt 512", backend="cpu-seq", implementation="seq",
+                    median="9000")]
+        torch_gpu = [row(scenario="S3", case="prompt 512", mode="eager", median="50"),
+                     row(scenario="S3", case="prompt 512", mode="compiled", median="40")]
+        torch_cpu = [row(scenario="S3", case="prompt 512", mode="2 threads", median="800")]
+        (s, case, unit, best, column, eager, compiled, ratio), = scoreboard.summary(
+            ours, torch_gpu, torch_cpu)
+        self.assertEqual((s, case, best, column), ("S3", "prompt 512", 200.0, "gpu (opt: gemm_tiles)"))
+        self.assertEqual((eager, compiled), (50.0, 40.0))  # la CPU de torch no entra
+        self.assertAlmostEqual(ratio, 0.25)  # torch tarda 50, nosotros 200: perdemos 4×
+
+    def test_con_tokens_por_segundo_gana_el_mayor_y_el_cociente_se_invierte(self):
+        ours = [row(scenario="S7", case="16 clients", backend="gpu", implementation="opt",
+                    options="o", median="6000", unit="tokens/s"),
+                row(scenario="S7", case="16 clients", backend="cpu-mt", implementation="mt",
+                    median="130", unit="tokens/s")]
+        torch_gpu = [row(scenario="S7", case="16 clients", mode="eager", median="3000",
+                         unit="tokens/s")]
+        (_, _, _, best, _, _, _, ratio), = scoreboard.summary(ours, torch_gpu, [])
+        self.assertEqual(best, 6000.0)
+        self.assertAlmostEqual(ratio, 2.0)  # el doble de tokens/s: ganamos 2×
+
+    def test_s6_contra_hf_tokenizers_y_markdown(self):
+        ours = [row(scenario="S6", case="BPE, 768 merges, 2.1 MB", backend="gpu",
+                    implementation="naive", median="240")]
+        torch_cpu = [row(scenario="S6", case="HF tokenizers BPE, vocab 1024, 2.2 MB", mode="cpu",
+                         median="1700")]
+        rows = scoreboard.summary(ours, [], torch_cpu)
+        self.assertAlmostEqual(rows[0][7], 1700 / 240)
+        text = scoreboard.summary_markdown(rows)
+        self.assertIn("| S6 | 768 merges, corpus completo | ms | 240.0 | gpu (naive) | "
+                      "1700.0 (HF, CPU) | — | 7.08× |", text)
+
+
 if __name__ == "__main__":
     unittest.main()
