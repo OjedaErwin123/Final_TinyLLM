@@ -9,6 +9,7 @@
 #include "gpu/kv_cache.cuh"
 #include "gpu/ops_naive.cuh"
 #include "gpu/runtime.h"
+#include "gpu/warp_ops.cuh"
 
 namespace tinyllm::gpu {
 
@@ -18,6 +19,9 @@ using engine::TensorRef;
 using engine::WeightLayout;
 using naive::GroupInfo;
 using naive::RowInfo;
+
+static_assert(GpuOptions::kMaxGemvRows == warp::kMaxGemvRows,
+              "el tope de filas del GEMV tiene que ser el mismo en GpuOptions y en warp_ops");
 
 struct GpuEngine::Impl {
   Impl(const engine::Weights& w, std::size_t slots, GpuOptions opts)
@@ -36,10 +40,21 @@ struct GpuEngine::Impl {
   // Cada lineal pasa por aquí: elige el kernel según las opciones (EXP-006).
   void linear(const float* src, const float* w, const float* bias, std::size_t n, std::size_t in,
               std::size_t out, float* dst) const {
-    if (options.gemm_tiles && n >= static_cast<std::size_t>(options.gemm_min_rows)) {
+    if (options.gemv && n <= static_cast<std::size_t>(options.gemv_max_rows)) {
+      warp::linear(src, w, bias, n, in, out, dst);
+    } else if (options.gemm_tiles && n >= static_cast<std::size_t>(options.gemm_min_rows)) {
       tiled::linear(src, w, bias, n, in, out, dst, options.tileFor(n));
     } else {
       naive::linear(src, w, bias, n, in, out, dst);
+    }
+  }
+
+  void layerNorm(const float* src, const float* w, const float* bias, std::size_t n, std::size_t d,
+                 float* dst) const {
+    if (options.warp_reductions) {
+      warp::layerNorm(src, w, bias, n, d, dst);
+    } else {
+      naive::layerNorm(src, w, bias, n, d, dst);
     }
   }
 
@@ -105,21 +120,21 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
                    x.data());
   for (std::size_t l = 0; l < layout.layers.size(); ++l) {
     const LayerRefs& R = layout.layers[l];
-    naive::layerNorm(x.data(), W(R.ln1_w), W(R.ln1_b), n, d, a.data());
+    layerNorm(x.data(), W(R.ln1_w), W(R.ln1_b), n, d, a.data());
     naive::causalConv(a.data(), d_rows.data(), n, cache.convHistory(l), d, width, W(R.conv_w),
                       W(R.conv_b), b.data());
     naive::updateConvHistory(a.data(), d_groups.data(), group_info.size(), cache.convHistory(l), d,
                              width);
     naive::addInPlace(x.data(), b.data(), n * d);
 
-    naive::layerNorm(x.data(), W(R.ln2_w), W(R.ln2_b), n, d, a.data());
+    layerNorm(x.data(), W(R.ln2_w), W(R.ln2_b), n, d, a.data());
     linear(a.data(), W(R.qkv_w), W(R.qkv_b), n, d, 3 * d, qkv.data());
     naive::attention(qkv.data(), d_rows.data(), n, config, cache.keys(l), cache.values(l),
-                     scores.data(), a.data());
+                     scores.data(), a.data(), options.warp_reductions);
     linear(a.data(), W(R.proj_w), W(R.proj_b), n, d, d, b.data());
     naive::addInPlace(x.data(), b.data(), n * d);
 
-    naive::layerNorm(x.data(), W(R.ln3_w), W(R.ln3_b), n, d, a.data());
+    layerNorm(x.data(), W(R.ln3_w), W(R.ln3_b), n, d, a.data());
     linear(a.data(), W(R.fc1_w), W(R.fc1_b), n, d, 4 * d, hidden.data());
     naive::geluInPlace(hidden.data(), n * 4 * d);
     linear(hidden.data(), W(R.fc2_w), W(R.fc2_b), n, 4 * d, d, b.data());
@@ -141,7 +156,7 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
     }
     final_rows = b.data();
   }
-  naive::layerNorm(final_rows, W(layout.ln_f_w), W(layout.ln_f_b), out_rows, d, a.data());
+  layerNorm(final_rows, W(layout.ln_f_w), W(layout.ln_f_b), out_rows, d, a.data());
   DeviceBuffer<float> logits(out_rows * vocab);
   linear(a.data(), W(layout.tok_emb), nullptr, out_rows, d, vocab, logits.data());
   return logits.download();  // la copia espera a que terminen los kernels
@@ -154,6 +169,9 @@ GpuEngine::GpuEngine(const engine::Weights& weights, std::size_t slots, GpuOptio
         options.gemm_tile != 16 && options.gemm_tile != 32) ||
        options.gemm_min_rows < 1)) {
     throw std::invalid_argument("opciones de GEMM inválidas: " + options.describe());
+  }
+  if (options.gemv && (options.gemv_max_rows < 1 || options.gemv_max_rows > warp::kMaxGemvRows)) {
+    throw std::invalid_argument("opciones de GEMV inválidas: " + options.describe());
   }
   impl_ = std::make_unique<Impl>(weights, slots, options);
 }

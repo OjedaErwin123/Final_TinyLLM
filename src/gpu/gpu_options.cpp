@@ -24,15 +24,22 @@ int parseInt(const std::string& key, const std::string& value) {
 
 std::string GpuOptions::describe() const {
   if (!any()) return "-";
-  const std::string tile = gemm_tile == kAutoTile ? "auto" : std::to_string(gemm_tile);
-  return "gemm_tiles,tile=" + tile + ",min_rows=" + std::to_string(gemm_min_rows);
+  std::string out;
+  const auto add = [&out](const std::string& part) { out += (out.empty() ? "" : ",") + part; };
+  if (gemm_tiles) {
+    const std::string tile = gemm_tile == kAutoTile ? "auto" : std::to_string(gemm_tile);
+    add("gemm_tiles,tile=" + tile + ",min_rows=" + std::to_string(gemm_min_rows));
+  }
+  if (gemv) add("gemv,gemv_rows=" + std::to_string(gemv_max_rows));
+  if (warp_reductions) add("warp_reductions");
+  return out;
 }
 
 GpuOptions GpuOptions::parse(const std::string& spec) {
   GpuOptions o;
   if (spec.empty() || spec == "none" || spec == "-") return o;
   std::stringstream ss(spec);
-  bool tile_params = false;
+  bool tile_params = false, gemv_params = false;
   for (std::string item; std::getline(ss, item, ',');) {
     const std::size_t eq = item.find('=');
     const std::string key = item.substr(0, eq);
@@ -49,12 +56,26 @@ GpuOptions GpuOptions::parse(const std::string& spec) {
       o.gemm_min_rows = parseInt(key, value);
       if (o.gemm_min_rows < 1) throw std::invalid_argument("min_rows debe ser >= 1: " + value);
       tile_params = true;
+    } else if (key == "gemv" && eq == std::string::npos) {
+      o.gemv = true;
+    } else if (key == "gemv_rows" && eq != std::string::npos) {
+      o.gemv_max_rows = parseInt(key, value);
+      if (o.gemv_max_rows < 1 || o.gemv_max_rows > kMaxGemvRows) {
+        throw std::invalid_argument("gemv_rows debe estar entre 1 y " +
+                                    std::to_string(kMaxGemvRows) + ": " + value);
+      }
+      gemv_params = true;
+    } else if (key == "warp_reductions" && eq == std::string::npos) {
+      o.warp_reductions = true;
     } else {
       throw std::invalid_argument("opción de GPU desconocida: '" + item + "'");
     }
   }
   if (tile_params && !o.gemm_tiles) {
     throw std::invalid_argument("tile y min_rows solo valen junto con gemm_tiles: '" + spec + "'");
+  }
+  if (gemv_params && !o.gemv) {
+    throw std::invalid_argument("gemv_rows solo vale junto con gemv: '" + spec + "'");
   }
   return o;
 }

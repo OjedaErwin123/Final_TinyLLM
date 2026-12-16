@@ -46,10 +46,22 @@ float topTwoGap(const float* logits, std::size_t n) {
 
 // kGpuTiles: gpu con la GEMM con tiles (#30) también en el decode de una fila, para que todos los
 // lineales pasen por ella; tile auto, así los prompts largos usan 32 y el resto 16.
-enum class Backend { kCpu, kGpu, kGpuTiles };
+// kGpuOpt: todas las optimizaciones del M7 hasta ahora (EXP-007): tiles, GEMV hasta 16 filas y
+// reducciones por warp.
+enum class Backend { kCpu, kGpu, kGpuTiles, kGpuOpt };
 
 const char* backendName(Backend b) {
-  return b == Backend::kCpu ? "cpu" : b == Backend::kGpu ? "gpu" : "gpu-tiles";
+  switch (b) {
+    case Backend::kCpu:
+      return "cpu";
+    case Backend::kGpu:
+      return "gpu";
+    case Backend::kGpuTiles:
+      return "gpu-tiles";
+    case Backend::kGpuOpt:
+      return "gpu-opt";
+  }
+  return "?";
 }
 
 std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w, std::size_t threads) {
@@ -57,6 +69,12 @@ std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w, std::size_
   if (backend == Backend::kGpuTiles) {
     return std::make_unique<gpu::GpuEngine>(
         w, 1, gpu::GpuOptions::parse("gemm_tiles,tile=auto,min_rows=1"));
+  }
+  if (backend == Backend::kGpuOpt) {
+    return std::make_unique<gpu::GpuEngine>(
+        w, 1,
+        gpu::GpuOptions::parse(
+            "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions"));
   }
   return std::make_unique<CpuEngine>(w, 1, threads);
 }
@@ -160,6 +178,18 @@ TEST(Golden, VentanaDeslizanteGpuTiles) {
 
 TEST(Golden, Escala1024x12GpuTiles) {
   checkModel("scale_1024x12", 1, Backend::kGpuTiles);
+}
+
+TEST(Golden, ModeloEntrenadoGpuOpt) {
+  checkModel("trained", 1, Backend::kGpuOpt);
+}
+
+TEST(Golden, VentanaDeslizanteGpuOpt) {
+  checkModel("test_256x2_w100", 1, Backend::kGpuOpt);
+}
+
+TEST(Golden, Escala1024x12GpuOpt) {
+  checkModel("scale_1024x12", 1, Backend::kGpuOpt);
 }
 
 TEST(Golden, Escala1024x12) {

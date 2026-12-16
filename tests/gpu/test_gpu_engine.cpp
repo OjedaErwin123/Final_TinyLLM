@@ -78,12 +78,17 @@ TEST_P(GpuEngineVsCpu, ForwardPrefillYDecodeEnBatch) {
   EXPECT_EQ(gpu.position(0), 13u);
 }
 
-INSTANTIATE_TEST_SUITE_P(VentanasYOpciones, GpuEngineVsCpu,
-                         ::testing::Values(std::make_tuple(0, "none"), std::make_tuple(5, "none"),
-                                           std::make_tuple(0, "gemm_tiles,tile=8,min_rows=1"),
-                                           std::make_tuple(5, "gemm_tiles,tile=16"),
-                                           std::make_tuple(0, "gemm_tiles,tile=32,min_rows=1"),
-                                           std::make_tuple(5, "gemm_tiles,tile=auto,min_rows=1")));
+INSTANTIATE_TEST_SUITE_P(
+    VentanasYOpciones, GpuEngineVsCpu,
+    ::testing::Values(std::make_tuple(0, "none"), std::make_tuple(5, "none"),
+                      std::make_tuple(0, "gemm_tiles,tile=8,min_rows=1"),
+                      std::make_tuple(5, "gemm_tiles,tile=16"),
+                      std::make_tuple(0, "gemm_tiles,tile=32,min_rows=1"),
+                      std::make_tuple(5, "gemm_tiles,tile=auto,min_rows=1"),
+                      std::make_tuple(0, "gemv,gemv_rows=4,warp_reductions"),
+                      std::make_tuple(5,
+                                      "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,"
+                                      "warp_reductions")));
 
 TEST(GpuEngine, OpcionesInvalidasLanzan) {
   const Weights w = randomWeights(config(0), 1);
@@ -95,6 +100,10 @@ TEST(GpuEngine, OpcionesInvalidasLanzan) {
   o.gemm_min_rows = 0;
   EXPECT_THROW(GpuEngine(w, 1, o), std::invalid_argument);
   EXPECT_EQ(GpuEngine(w, 1).options().describe(), "-");
+  GpuOptions g;
+  g.gemv = true;
+  g.gemv_max_rows = 17;
+  EXPECT_THROW(GpuEngine(w, 1, g), std::invalid_argument);
 }
 
 // Generación greedy de 15 tokens: los mismos que la CPU (los empates cercanos son improbables con
