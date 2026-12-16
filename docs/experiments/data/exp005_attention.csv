@@ -1,0 +1,7 @@
+scenario,case,backend,implementation,model,median,min,max,unit,runs,warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit
+S4,"N 512, full causal",gpu,naive,-,7.67986,7.46544,7.69229,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,ec97f37
+S4,"N 512, window 128",gpu,naive,-,3.30413,3.29296,3.31459,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,ec97f37
+S4,"N 1024, full causal",gpu,naive,-,24.2861,23.4601,25.7352,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,ec97f37
+S4,"N 1024, window 128",gpu,naive,-,5.59826,5.36816,5.76538,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,ec97f37
+S4,"N 2048, full causal",gpu,naive,-,112.005,106.646,113.985,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,ec97f37
+S4,"N 2048, window 128",gpu,naive,-,13.1635,12.2253,13.5945,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,ec97f37
