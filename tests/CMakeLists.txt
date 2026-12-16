@@ -49,6 +49,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python.scoreboard
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_scoreboard
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
+  add_test(NAME python.crossover
+           COMMAND ${Python3_EXECUTABLE} -m unittest -v test_crossover
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
   add_test(NAME python.sampling_reference
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_sampling_reference
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
