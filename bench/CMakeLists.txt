@@ -10,3 +10,8 @@ execute_process(COMMAND git rev-parse --short HEAD
 add_executable(bench_engine bench_engine.cpp)
 target_link_libraries(bench_engine PRIVATE tinyllm_server tinyllm_gpu tinyllm_warnings)
 target_compile_definitions(bench_engine PRIVATE TINYLLM_GIT_COMMIT="${TINYLLM_GIT_COMMIT}")
+
+tinyllm_cuda_sources(bench_attention.cu)
+add_executable(bench_attention bench_attention.cu)
+target_link_libraries(bench_attention PRIVATE tinyllm_gpu tinyllm_warnings)
+target_compile_definitions(bench_attention PRIVATE TINYLLM_GIT_COMMIT="${TINYLLM_GIT_COMMIT}")
