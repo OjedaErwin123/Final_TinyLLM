@@ -141,6 +141,16 @@ void updateConvHistory(const float* x, const GroupInfo* groups, std::size_t num_
   TINYLLM_CHECK_LAST();
 }
 
+void writeKv(const float* qkv, const RowInfo* rows, std::size_t n, const engine::ModelConfig& cfg,
+             float* keys, float* values) {
+  if (n == 0) return;
+  const std::size_t d = static_cast<std::size_t>(cfg.d_model);
+  launch(kvWriteKernel, dim3(blocksFor(n * d)), dim3(kBlock), qkv, rows, n, d,
+         static_cast<std::size_t>(cfg.n_heads), static_cast<std::size_t>(cfg.context),
+         static_cast<std::size_t>(cfg.headDim()), keys, values);
+  TINYLLM_CHECK_LAST();
+}
+
 void attention(const float* qkv, const RowInfo* rows, std::size_t n, const engine::ModelConfig& cfg,
                float* keys, float* values, float* scores, float* out, bool warp_softmax) {
   if (n == 0) return;
@@ -151,9 +161,7 @@ void attention(const float* qkv, const RowInfo* rows, std::size_t n, const engin
   const std::size_t window = static_cast<std::size_t>(cfg.window);
   const float scale = 1.0f / std::sqrt(static_cast<float>(hd));
 
-  launch(kvWriteKernel, dim3(blocksFor(n * d)), dim3(kBlock), qkv, rows, n, d, heads, context, hd,
-         keys, values);
-  TINYLLM_CHECK_LAST();
+  writeKv(qkv, rows, n, cfg, keys, values);
   launch(scoresKernel, dim3(blocksFor(n * heads * context)), dim3(kBlock), qkv, rows, n, d, heads,
          context, hd, window, scale, static_cast<const float*>(keys), scores);
   TINYLLM_CHECK_LAST();

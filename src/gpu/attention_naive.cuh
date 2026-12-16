@@ -49,6 +49,10 @@ TINYLLM_HD inline std::size_t firstKey(std::size_t pos, std::size_t window) {
   return (window > 0 && pos + 1 > window) ? pos + 1 - window : 0;
 }
 
+// Escribe K y V de las n filas en el caché de la capa (primer paso de las dos atenciones).
+void writeKv(const float* qkv, const RowInfo* rows, std::size_t n, const engine::ModelConfig& cfg,
+             float* keys, float* values);
+
 // Escribe K y V de las n filas en el caché de la capa y calcula la atención de esas n queries.
 // qkv[n, 3d], out[n, d]. `scores` es un buffer de trabajo de n · heads · context floats.
 // warp_softmax: el softmax con un warp por fila de warp_ops (#33) en vez de un hilo por fila.
