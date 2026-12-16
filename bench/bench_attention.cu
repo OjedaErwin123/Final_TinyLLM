@@ -14,10 +14,12 @@
 #include <fstream>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "engine/weights.h"
+#include "gpu/attention_fused.cuh"
 #include "gpu/attention_naive.cuh"
 #include "gpu/device_info.h"
 #include "gpu/kv_cache.cuh"
@@ -41,12 +43,36 @@ Stats summarize(std::vector<double> ms) {
   return {n % 2 ? ms[n / 2] : 0.5 * (ms[n / 2 - 1] + ms[n / 2]), ms.front(), ms.back()};
 }
 
+// Una forma de calcular la atención: "naive", "warp" (naive con el softmax por warp, EXP-007) o
+// "fused:BR:BC" (atención fusionada, EXP-008).
+struct Variant {
+  std::string kind;
+  int br = 0, bc = 0;
+  std::string implementation() const { return kind == "naive" ? "naive" : "opt"; }
+  std::string options() const {
+    if (kind == "naive") return "-";
+    if (kind == "warp") return "warp_reductions";
+    return "fused_attention,attn_br=" + std::to_string(br) + ",attn_bc=" + std::to_string(bc);
+  }
+};
+
+Variant parseVariant(const std::string& spec) {
+  if (spec == "naive" || spec == "warp") return {spec};
+  if (spec.rfind("fused:", 0) == 0) {
+    const auto a = spec.find(':'), b = spec.find(':', a + 1);
+    if (b == std::string::npos) throw std::invalid_argument("variante: " + spec);
+    return {"fused", std::stoi(spec.substr(a + 1, b - a - 1)), std::stoi(spec.substr(b + 1))};
+  }
+  throw std::invalid_argument("variante desconocida: " + spec);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   int runs = 10, warmup = 3;
   std::vector<std::size_t> sizes = {512, 1024, 2048};
   std::string csv_path;
+  std::vector<Variant> variants = {parseVariant("naive")};
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--runs" && i + 1 < argc) {
@@ -55,13 +81,18 @@ int main(int argc, char** argv) {
       warmup = std::stoi(argv[++i]);
     } else if (a == "--csv" && i + 1 < argc) {
       csv_path = argv[++i];
+    } else if (a == "--variants" && i + 1 < argc) {
+      variants.clear();
+      std::stringstream ss(argv[++i]);
+      for (std::string v; std::getline(ss, v, ';');) variants.push_back(parseVariant(v));
     } else if (a == "--sizes" && i + 1 < argc) {
       sizes.clear();
       std::stringstream ss(argv[++i]);
       for (std::string s; std::getline(ss, s, ',');) sizes.push_back(std::stoul(s));
     } else {
       std::fprintf(stderr,
-                   "uso: bench_attention [--runs N] [--warmup N] [--sizes a,b] [--csv F]\n");
+                   "uso: bench_attention [--runs N] [--warmup N] [--sizes a,b] [--csv F]"
+                   " [--variants \"naive;warp;fused:8:32\"]\n");
       return 2;
     }
   }
@@ -71,8 +102,8 @@ int main(int argc, char** argv) {
   std::ofstream csv;
   if (!csv_path.empty()) {
     csv.open(csv_path);
-    csv << "scenario,case,backend,implementation,model,median,min,max,unit,runs,warmup,threads,"
-           "gpu,driver,cuda,cpu,cpu_threads,commit\n";
+    csv << "scenario,case,backend,implementation,options,model,median,min,max,unit,runs,warmup,"
+           "threads,gpu,driver,cuda,cpu,cpu_threads,commit\n";
   }
 
   for (const std::size_t n : sizes) {
@@ -88,27 +119,42 @@ int main(int argc, char** argv) {
       for (std::size_t r = 0; r < n; ++r) rows[r] = {0, static_cast<std::int32_t>(r), 0};
       auto d_qkv = gpu::copyToDevice(qkv);
       auto d_rows = gpu::copyToDevice(rows);
-      gpu::DeviceBuffer<float> scores(n * 16 * n), out(n * 1024);
-
-      std::vector<double> ms;
-      for (int k = 0; k < warmup + runs; ++k) {
-        gpu::GpuTimer timer;
-        timer.start();
-        gpu::naive::attention(d_qkv.data(), d_rows.data(), n, cfg, cache.keys(0), cache.values(0),
-                              scores.data(), out.data());
-        timer.stop();
-        const double t = timer.elapsedMs();
-        if (k >= warmup) ms.push_back(t);
-      }
-      const Stats s = summarize(ms);
+      gpu::DeviceBuffer<float> out(n * 1024);
       const std::string label =
           "N " + std::to_string(n) + ", " + (window == 0 ? "full causal" : "window 128");
-      std::printf("  S4  %-26s gpu naive  median %10.3f ms  (min %.3f, max %.3f)\n", label.c_str(),
-                  s.median, s.min, s.max);
-      if (csv) {
-        csv << "S4,\"" << label << "\",gpu,naive,-," << s.median << ',' << s.min << ',' << s.max
-            << ",ms," << runs << ',' << warmup << ",1,\"" << dev.name << "\"," << dev.driver << ','
-            << dev.runtime << ",-,-," << TINYLLM_GIT_COMMIT << '\n';
+      for (const Variant& v : variants) {
+        // La naive necesita la matriz de scores (n · 16 · n floats: 268 MB con N = 2048); la
+        // fusionada no.
+        gpu::DeviceBuffer<float> scores(v.kind == "fused" ? 0 : n * 16 * n);
+        gpu::DeviceBuffer<gpu::fused::TileInfo> tiles;
+        if (v.kind == "fused") {
+          tiles = gpu::copyToDevice(
+              gpu::fused::makeTiles({{0, 0, static_cast<std::int32_t>(n)}}, v.br));
+        }
+        std::vector<double> ms;
+        for (int k = 0; k < warmup + runs; ++k) {
+          gpu::GpuTimer timer;
+          timer.start();
+          if (v.kind == "fused") {
+            gpu::fused::attention(d_qkv.data(), d_rows.data(), tiles.data(), tiles.size(), n, cfg,
+                                  cache.keys(0), cache.values(0), out.data(), v.br, v.bc);
+          } else {
+            gpu::naive::attention(d_qkv.data(), d_rows.data(), n, cfg, cache.keys(0),
+                                  cache.values(0), scores.data(), out.data(), v.kind == "warp");
+          }
+          timer.stop();
+          const double t = timer.elapsedMs();
+          if (k >= warmup) ms.push_back(t);
+        }
+        const Stats s = summarize(ms);
+        std::printf("  S4  %-26s gpu %-36s median %10.3f ms  (min %.3f, max %.3f)\n", label.c_str(),
+                    v.options().c_str(), s.median, s.min, s.max);
+        if (csv) {
+          csv << "S4,\"" << label << "\",gpu," << v.implementation() << ",\"" << v.options()
+              << "\",-," << s.median << ',' << s.min << ',' << s.max << ",ms," << runs << ','
+              << warmup << ",1,\"" << dev.name << "\"," << dev.driver << ',' << dev.runtime
+              << ",-,-," << TINYLLM_GIT_COMMIT << '\n';
+        }
       }
     }
   }
