@@ -38,6 +38,7 @@ std::string GpuOptions::describe() const {
 GpuOptions GpuOptions::parse(const std::string& spec) {
   GpuOptions o;
   if (spec.empty() || spec == "none" || spec == "-") return o;
+  if (spec == "opt") return parse(kOptPreset);
   std::stringstream ss(spec);
   bool tile_params = false, gemv_params = false;
   for (std::string item; std::getline(ss, item, ',');) {

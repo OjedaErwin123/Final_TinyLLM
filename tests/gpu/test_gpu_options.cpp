@@ -55,6 +55,12 @@ TEST(GpuOptions, GemvYReduccionesPorWarp) {
   EXPECT_EQ(GpuOptions::parse("warp_reductions").describe(), "warp_reductions");
 }
 
+TEST(GpuOptions, OptEsLaMejorCombinacionMedida) {
+  EXPECT_EQ(GpuOptions::parse("opt").describe(),
+            "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions");
+  EXPECT_THROW(GpuOptions::parse("opt,gemv"), std::invalid_argument);  // "opt" va solo
+}
+
 TEST(GpuOptions, RechazaLoInvalido) {
   for (const char* spec :
        {"gemm", "gemm_tiles,tile=12", "gemm_tiles,tile=16x", "gemm_tiles,tile=automatico",

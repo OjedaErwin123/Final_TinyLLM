@@ -50,6 +50,11 @@ struct GpuOptions {
   // o "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions".
   std::string describe() const;
 
+  // "opt": la mejor combinación medida hasta ahora (EXP-007 v2). Se expande al parsear, así el CSV
+  // siempre dice las opciones concretas.
+  static constexpr const char* kOptPreset =
+      "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions";
+
   // Lanza std::invalid_argument ante una opción desconocida o un valor fuera de rango.
   static GpuOptions parse(const std::string& spec);
 };
