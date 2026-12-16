@@ -131,14 +131,6 @@ void samplingScenario(std::size_t batch, const Args& args, Csv& csv) {
           args.warmup);
 }
 
-std::string readFile(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) throw std::runtime_error("no se pudo abrir " + path);
-  std::stringstream ss;
-  ss << in.rdbuf();
-  return ss.str();
-}
-
 void tokenizerScenario(const Variant& v, const Args& args, Csv& csv) {
   const std::string text = readFile(args.corpus);
   const int runs = std::min(args.runs, 3);  // como bench_torch: a lo sumo 3 corridas
