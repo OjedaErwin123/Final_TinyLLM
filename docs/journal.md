@@ -200,3 +200,16 @@ enlazan.
 - **Observación (no es una medición):** el test del corpus completo tardó 9,6 s, pero incluye el
   entrenamiento de referencia en CPU (~7 s en la laptop) y tres entrenamientos en GPU (256, 512 y
   768 merges). La comparación de tiempos CPU contra GPU es S6 y va en el M9.
+
+## 2026-12-16 — El CSV de bench_engine anotaba un calentamiento que S6 y S7 no hacían
+
+- **Afectó:** M9, issue #35, `bench/bench_engine.cpp` (mergeado en el #67); datos de EXP-005.
+- **Síntoma:** al revisar `exp005_engine.csv`, las filas de S6 y S7 dicen `warmup = 3`, pero
+  esos escenarios hacen 1 corrida de calentamiento (son de segundos cada una). El valor salía de
+  `--warmup` para todas las filas.
+- **Causa:** `Csv::add` escribía `args.warmup` en vez del calentamiento que usó cada medición.
+- **Arreglo:** `Csv::add` recibe el calentamiento real; S6 y S7 declaran `warmup = 1` y lo usan
+  en `measure` y en el CSV. Probado en emulación: S1 escribe 3 y S7 escribe 1.
+- **Datos ya medidos:** las medianas de EXP-005 no cambian (el calentamiento sí fue 1); solo está
+  mal esa columna en las filas de S6 y S7 de `exp005_engine.csv`. Se deja el archivo tal como salió
+  de la corrida y la nota queda en EXP-005.

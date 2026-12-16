@@ -118,7 +118,7 @@ class Csv {
 
   void add(const std::string& scenario, const std::string& c, const std::string& backend,
            const std::string& impl, const std::string& model, Stats s, const std::string& unit,
-           int runs, std::size_t threads) {
+           int runs, int warmup, std::size_t threads) {
     std::printf("  %-3s %-34s %-8s %-6s median %10.3f %-17s (min %.3f, max %.3f)\n",
                 scenario.c_str(), c.c_str(), backend.c_str(), impl.c_str(), s.median, unit.c_str(),
                 s.min, s.max);
@@ -126,7 +126,7 @@ class Csv {
     if (out_) {
       out_ << scenario << ",\"" << c << "\"," << backend << ',' << impl << ',' << model << ','
            << s.median << ',' << s.min << ',' << s.max << ',' << unit << ',' << runs << ','
-           << args_.warmup << ',' << threads << ',' << meta_ << '\n';
+           << warmup << ',' << threads << ',' << meta_ << '\n';
       out_.flush();
     }
   }
@@ -191,7 +191,7 @@ void decodeScenario(const char* name, engine::Engine& e, std::size_t batch, std:
         for (std::size_t b = 0; b < batch; ++b) e.rewind(b, context - 1);
       });
   csv.add(name, "batch " + std::to_string(batch) + ", context " + std::to_string(context), backend,
-          implementation(backend), model, s, "ms/token", args.runs, threads);
+          implementation(backend), model, s, "ms/token", args.runs, args.warmup, threads);
 }
 
 void prefillScenario(engine::Engine& e, std::size_t prompt, const std::string& backend,
@@ -200,7 +200,7 @@ void prefillScenario(engine::Engine& e, std::size_t prompt, const std::string& b
   const auto tokens = randomTokens(prompt, e.config().vocab_size, 7);
   const Stats s = measure(args.warmup, args.runs, [&] { e.prefill(0, tokens); });
   csv.add("S3", "prompt " + std::to_string(prompt), backend, implementation(backend), model, s,
-          "ms to first token", args.runs, threads);
+          "ms to first token", args.runs, args.warmup, threads);
 }
 
 void samplingScenario(std::size_t batch, const Args& args, Csv& csv) {
@@ -213,7 +213,7 @@ void samplingScenario(std::size_t batch, const Args& args, Csv& csv) {
   const Stats s =
       measure(args.warmup, args.runs, [&] { sampleRows(logits, batch, vocab, step++); });
   csv.add("S5", "top-p 0.9, vocab 1024, batch " + std::to_string(batch), "cpu-seq", "seq", "-", s,
-          "ms", args.runs, 1);
+          "ms", args.runs, args.warmup, 1);
 }
 
 std::string readFile(const std::string& path) {
@@ -227,7 +227,8 @@ std::string readFile(const std::string& path) {
 void tokenizerScenario(const std::string& backend, const Args& args, Csv& csv) {
   const std::string text = readFile(args.corpus);
   const int runs = std::min(args.runs, 3);  // como bench_torch: a lo sumo 3 corridas
-  const Stats s = measure(1, runs, [&] {
+  const int warmup = 1;
+  const Stats s = measure(warmup, runs, [&] {
     if (backend == "gpu") {
       gpu::trainBpeGpu(text, 768);
     } else {
@@ -237,7 +238,7 @@ void tokenizerScenario(const std::string& backend, const Args& args, Csv& csv) {
   csv.add("S6",
           "BPE, 768 merges, " +
               std::to_string(static_cast<double>(text.size()) / 1e6).substr(0, 3) + " MB",
-          backend, implementation(backend), "-", s, "ms", runs, 1);
+          backend, implementation(backend), "-", s, "ms", runs, warmup, 1);
 }
 
 // S7: 16 hilos cliente, cada uno manda un request (prompt 64, 64 tokens nuevos) y espera su
@@ -250,7 +251,8 @@ void servingScenario(engine::Engine& e, const std::string& backend, std::size_t 
   opt.max_new_tokens = kNew;
   opt.params = kTopP;
   const int runs = std::min(args.runs, 5);
-  const Stats s = measure(1, runs, [&] {
+  const int warmup = 1;
+  const Stats s = measure(warmup, runs, [&] {
     std::vector<std::thread> clients;
     for (std::size_t c = 0; c < kClients; ++c) {
       clients.emplace_back([&, c] {
@@ -265,7 +267,7 @@ void servingScenario(engine::Engine& e, const std::string& backend, std::size_t 
   // Mayor tiempo = menos tokens/s: el mínimo y el máximo se invierten.
   csv.add("S7", "16 clients, prompt 64, 64 new tokens", backend, implementation(backend), "trained",
           {tokens / (s.median / 1e3), tokens / (s.max / 1e3), tokens / (s.min / 1e3)}, "tokens/s",
-          runs, threads);
+          runs, warmup, threads);
 }
 
 }  // namespace
