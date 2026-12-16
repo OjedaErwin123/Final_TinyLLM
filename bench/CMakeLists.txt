@@ -20,3 +20,7 @@ tinyllm_cuda_sources(bench_kernels.cu)
 add_executable(bench_kernels bench_kernels.cu)
 target_link_libraries(bench_kernels PRIVATE tinyllm_gpu tinyllm_warnings)
 target_compile_definitions(bench_kernels PRIVATE TINYLLM_GIT_COMMIT="${TINYLLM_GIT_COMMIT}")
+
+add_executable(bench_sweeps bench_sweeps.cpp)
+target_link_libraries(bench_sweeps PRIVATE tinyllm_server tinyllm_gpu tinyllm_warnings)
+target_compile_definitions(bench_sweeps PRIVATE TINYLLM_GIT_COMMIT="${TINYLLM_GIT_COMMIT}")
