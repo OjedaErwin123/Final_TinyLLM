@@ -98,3 +98,9 @@ kernel naive, así que el resultado es igual bit a bit. Los tiles cambian de dó
 cada build.
 
 `compute-sanitizer` (memcheck) sobre `test_gemm_tiled` (112 tests) y `test_gpu_engine`: 0 errores.
+
+**Nota sobre `trained`:** en esa corrida, `export/trained` de Drive tenía por error el modelo de
+3000 pasos (journal, 2026-12-16). La conclusión (tiles idéntico al naive) vale igual porque compara
+dos backends con el mismo archivo, y `test_256x2_w100` y `scale_1024x12` sí eran los registrados.
+Las cifras de `trained` con el modelo final se toman en la próxima corrida, que ya verifica los
+hashes antes de los golden.
