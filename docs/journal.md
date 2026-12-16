@@ -258,3 +258,41 @@ enlazan.
   checkpoint de forma determinista, así que si `weights.bin` cambió, cambió el checkpoint de
   origen (`sweep/steps1000/ckpt.pt`), por ejemplo por volver a correr el entrenamiento del
   notebook 01.
+
+## 2026-12-16 — Export del modelo entrenado: causa confirmada y restaurado
+
+- **Afectó:** `MyDrive/TinyLLM/export/trained`, `configs/models.json`, notebooks 01 y 04. Continúa
+  las dos entradas anteriores sobre los golden de `trained`.
+- **Verificación (Colab, CPU):** `export.py` es determinista para un checkpoint dado, así que se
+  exportaron los dos candidatos a una carpeta temporal, con `data/val.bin` regenerado y verificado
+  (`7f549aa2fcb9723a`):
+
+  | Checkpoint | `weights.bin` | `reference.json` |
+  |---|---|---|
+  | `run1/ckpt.pt` (3000 pasos) | `307116a22b6e07e5` | `8b71b5b4ab44ac0a` |
+  | `sweep/steps1000/ckpt.pt` (modelo final) | `16baea663e533638` | `7ab7e9e32539ace9` |
+
+- **Causa:** lo que había en Drive desde el 2026-12-15 a las 20:34 UTC era el export del modelo
+  de **3000 pasos** (`307116a2…`, el mismo hash que ya registraba la entrada del 2026-12-14 para
+  ese modelo). Los checkpoints y los `losses.csv` son del 14: no se reentrenó nada, y EXP-001 a
+  EXP-003 siguen describiendo los modelos que hay. Ese día se reescribieron los `config.json` de
+  todas las corridas, `run1/losses.png` y después el export: lo que hace un notebook de
+  entrenamiento ejecutado de nuevo (con `--resume` no entrena, pero reescribe la configuración y
+  exporta). Como el notebook 01 del repo exporta `sweep/steps1000`, lo más probable es que se haya
+  corrido una copia vieja, anterior al #49, que exportaba `run1`.
+- **Restauración:** se copió a `export/trained` el export de `sweep/steps1000` (verificado:
+  `16baea663e533638`). El export de 3000 pasos quedó en `export/trained_3000pasos_respaldo`.
+- **`reference.json`:** su hash es ahora `7ab7e9e32539ace9` (antes `2ace0f27ccb4eb67`) con los
+  mismos pesos y los mismos prompts. Sus logits se calculan en la CPU de la sesión y otra CPU puede
+  dar otros bits (`docs/models.md`, Reproducibilidad). Se actualiza el hash en
+  `configs/models.json`. Las tablas de `correctitud.md` del #18 y el #27 se midieron con el
+  archivo anterior; las corridas siguientes usan este.
+- **Qué se midió con el modelo equivocado:** S1 y S7 de EXP-005 y de EXP-006, y los
+  golden de `trained` de EXP-006. Los tiempos siguen valiendo: los dos modelos tienen la misma
+  forma (d = 256, 6 capas, contexto 256) y hacen exactamente las mismas cuentas. Los golden de esas
+  corridas validan el motor contra la referencia de ese modelo, pero no van al informe.
+- **Para que no se repita:**
+  - el notebook 01 exporta a una carpeta temporal y solo reemplaza `export/trained` si el hash es
+    el registrado (o con `FORCE_EXPORT = True`, para registrar un modelo nuevo);
+  - el notebook 04 no corre los golden si algún hash de Drive no coincide con
+    `configs/models.json`.

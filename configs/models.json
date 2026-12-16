@@ -11,7 +11,7 @@
       "prompt_lengths": "1,8,32,128,max",
       "purpose": "Modelo entrenado (EXP-002/003): golden tests, S1, S5, S7 y la demo",
       "weights_sha256_16": "16baea663e533638",
-      "reference_sha256_16": "2ace0f27ccb4eb67"
+      "reference_sha256_16": "7ab7e9e32539ace9"
     },
     {
       "name": "scale_1024x12",
