@@ -1,5 +1,5 @@
 // Golden tests: el motor contra reference.json de export.py (ADR-0006): cpu-seq (issue #18),
-// cpu-mt con 2 hilos (issue #34) y gpu-naive (issue #27).
+// cpu-mt con 2 hilos (issue #34), gpu-naive (issue #27) y gpu con la GEMM con tiles (issue #30).
 //
 // Necesitan los exports de Drive: TINYLLM_MODELS_DIR = la carpeta export/ (sin ella, se saltan).
 // La configuración 1024×12 tarda minutos en CPU secuencial; corre solo con TINYLLM_GOLDEN_SCALE=1.
@@ -44,10 +44,20 @@ float topTwoGap(const float* logits, std::size_t n) {
   return v[0] - v[1];
 }
 
-enum class Backend { kCpu, kGpu };
+// kGpuTiles: gpu con la GEMM con tiles (#30) también en el decode de una fila, para que todos los
+// lineales pasen por ella.
+enum class Backend { kCpu, kGpu, kGpuTiles };
+
+const char* backendName(Backend b) {
+  return b == Backend::kCpu ? "cpu" : b == Backend::kGpu ? "gpu" : "gpu-tiles";
+}
 
 std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w, std::size_t threads) {
   if (backend == Backend::kGpu) return std::make_unique<gpu::GpuEngine>(w, 1);
+  if (backend == Backend::kGpuTiles) {
+    return std::make_unique<gpu::GpuEngine>(
+        w, 1, gpu::GpuOptions::parse("gemm_tiles,tile=16,min_rows=1"));
+  }
   return std::make_unique<CpuEngine>(w, 1, threads);
 }
 
@@ -103,8 +113,8 @@ void checkModel(const std::string& name, std::size_t threads = 1, Backend backen
     std::printf(
         "[golden] %-20s %s hilos=%zu n=%5zu  max_abs=%.3e  max_rel=%.3e  fuera=%zu  "
         "greedy=%zu/%zu\n",
-        name.c_str(), backend == Backend::kGpu ? "gpu" : "cpu", threads, prompt.size(), max_abs,
-        max_rel, outside, matched, greedy.size());
+        name.c_str(), backendName(backend), threads, prompt.size(), max_abs, max_rel, outside,
+        matched, greedy.size());
     EXPECT_EQ(outside, 0u) << name << ", prompt de " << prompt.size() << " tokens";
     EXPECT_EQ(matched, greedy.size())
         << name << ", prompt de " << prompt.size() << ": el token " << matched
@@ -138,6 +148,18 @@ TEST(Golden, VentanaDeslizanteGpu) {
 
 TEST(Golden, Escala1024x12Gpu) {
   checkModel("scale_1024x12", 1, Backend::kGpu);
+}
+
+TEST(Golden, ModeloEntrenadoGpuTiles) {
+  checkModel("trained", 1, Backend::kGpuTiles);
+}
+
+TEST(Golden, VentanaDeslizanteGpuTiles) {
+  checkModel("test_256x2_w100", 1, Backend::kGpuTiles);
+}
+
+TEST(Golden, Escala1024x12GpuTiles) {
+  checkModel("scale_1024x12", 1, Backend::kGpuTiles);
 }
 
 TEST(Golden, Escala1024x12) {

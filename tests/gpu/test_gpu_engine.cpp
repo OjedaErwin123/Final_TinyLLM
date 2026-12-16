@@ -13,6 +13,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "engine/cpu_seq_engine.h"
@@ -51,13 +52,16 @@ void expectClose(const std::vector<float>& got, const std::vector<float>& want, 
     ASSERT_NEAR(got[i], want[i], 1e-4) << what << " " << i;
 }
 
-class GpuEngineVsCpu : public ::testing::TestWithParam<int> {};
+// Parámetros: ventana y opciones de GPU. Con gemm_tiles el orden de las sumas cambia, pero el
+// error de cada lineal queda en pocos ε (test_gemm_tiled) y entra en la misma tolerancia.
+class GpuEngineVsCpu : public ::testing::TestWithParam<std::tuple<int, const char*>> {};
 
 TEST_P(GpuEngineVsCpu, ForwardPrefillYDecodeEnBatch) {
-  const ModelConfig cfg = config(GetParam());
+  const auto [window, opts] = GetParam();
+  const ModelConfig cfg = config(window);
   const Weights w = randomWeights(cfg, 1);
   CpuSeqEngine cpu(w, 3);
-  GpuEngine gpu(w, 3);
+  GpuEngine gpu(w, 3, GpuOptions::parse(opts));
 
   const auto a = tokens(9, 2), b = tokens(2, 3);  // b es más corto que la historia de la conv
   expectClose(gpu.forward(a), cpu.forward(a), "forward");
@@ -68,11 +72,29 @@ TEST_P(GpuEngineVsCpu, ForwardPrefillYDecodeEnBatch) {
     const std::vector<std::int32_t> next = {step, 49 - step};
     expectClose(gpu.decode(slots, next), cpu.decode(slots, next), "decode en batch");
   }
+  // Un decode de una sola fila: con min_rows=1 también pasa por la GEMM con tiles.
+  expectClose(gpu.decode({0}, {7}), cpu.decode({0}, {7}), "decode de una fila");
   EXPECT_EQ(gpu.position(2), 19u);
-  EXPECT_EQ(gpu.position(0), 12u);
+  EXPECT_EQ(gpu.position(0), 13u);
 }
 
-INSTANTIATE_TEST_SUITE_P(Ventanas, GpuEngineVsCpu, ::testing::Values(0, 5));
+INSTANTIATE_TEST_SUITE_P(VentanasYOpciones, GpuEngineVsCpu,
+                         ::testing::Values(std::make_tuple(0, "none"), std::make_tuple(5, "none"),
+                                           std::make_tuple(0, "gemm_tiles,tile=8,min_rows=1"),
+                                           std::make_tuple(5, "gemm_tiles,tile=16"),
+                                           std::make_tuple(0, "gemm_tiles,tile=32,min_rows=1")));
+
+TEST(GpuEngine, OpcionesInvalidasLanzan) {
+  const Weights w = randomWeights(config(0), 1);
+  GpuOptions o;
+  o.gemm_tiles = true;
+  o.gemm_tile = 12;
+  EXPECT_THROW(GpuEngine(w, 1, o), std::invalid_argument);
+  o.gemm_tile = 16;
+  o.gemm_min_rows = 0;
+  EXPECT_THROW(GpuEngine(w, 1, o), std::invalid_argument);
+  EXPECT_EQ(GpuEngine(w, 1).options().describe(), "-");
+}
 
 // Generación greedy de 15 tokens: los mismos que la CPU (los empates cercanos son improbables con
 // estos pesos; si apareciera uno, el test diría en qué paso).

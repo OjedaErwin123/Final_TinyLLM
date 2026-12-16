@@ -5,6 +5,7 @@
 #include <string>
 
 #include "gpu/attention_naive.cuh"
+#include "gpu/gemm_tiled.cuh"
 #include "gpu/kv_cache.cuh"
 #include "gpu/ops_naive.cuh"
 #include "gpu/runtime.h"
@@ -19,8 +20,9 @@ using naive::GroupInfo;
 using naive::RowInfo;
 
 struct GpuEngine::Impl {
-  Impl(const engine::Weights& w, std::size_t slots)
-      : config(w.config()),
+  Impl(const engine::Weights& w, std::size_t slots, GpuOptions opts)
+      : options(opts),
+        config(w.config()),
         layout(w.layout()),
         weights(w.size()),
         cache(w.config(), slots),
@@ -30,6 +32,16 @@ struct GpuEngine::Impl {
   }
 
   const float* W(TensorRef t) const { return weights.data() + t.offset; }
+
+  // Cada lineal pasa por aquí: elige el kernel según las opciones (EXP-006).
+  void linear(const float* src, const float* w, const float* bias, std::size_t n, std::size_t in,
+              std::size_t out, float* dst) const {
+    if (options.gemm_tiles && n >= static_cast<std::size_t>(options.gemm_min_rows)) {
+      tiled::linear(src, w, bias, n, in, out, dst, options.gemm_tile);
+    } else {
+      naive::linear(src, w, bias, n, in, out, dst);
+    }
+  }
 
   // Buffers de trabajo: crecen hasta la mayor cantidad de filas vista y se reusan.
   void ensureRows(std::size_t rows) {
@@ -53,6 +65,7 @@ struct GpuEngine::Impl {
   std::vector<float> run(const std::vector<std::int32_t>& tokens, const std::vector<Group>& groups,
                          bool all_rows);
 
+  GpuOptions options;
   ModelConfig config;
   WeightLayout layout;
   DeviceBuffer<float> weights;
@@ -100,16 +113,16 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
     naive::addInPlace(x.data(), b.data(), n * d);
 
     naive::layerNorm(x.data(), W(R.ln2_w), W(R.ln2_b), n, d, a.data());
-    naive::linear(a.data(), W(R.qkv_w), W(R.qkv_b), n, d, 3 * d, qkv.data());
+    linear(a.data(), W(R.qkv_w), W(R.qkv_b), n, d, 3 * d, qkv.data());
     naive::attention(qkv.data(), d_rows.data(), n, config, cache.keys(l), cache.values(l),
                      scores.data(), a.data());
-    naive::linear(a.data(), W(R.proj_w), W(R.proj_b), n, d, d, b.data());
+    linear(a.data(), W(R.proj_w), W(R.proj_b), n, d, d, b.data());
     naive::addInPlace(x.data(), b.data(), n * d);
 
     naive::layerNorm(x.data(), W(R.ln3_w), W(R.ln3_b), n, d, a.data());
-    naive::linear(a.data(), W(R.fc1_w), W(R.fc1_b), n, d, 4 * d, hidden.data());
+    linear(a.data(), W(R.fc1_w), W(R.fc1_b), n, d, 4 * d, hidden.data());
     naive::geluInPlace(hidden.data(), n * 4 * d);
-    naive::linear(hidden.data(), W(R.fc2_w), W(R.fc2_b), n, 4 * d, d, b.data());
+    linear(hidden.data(), W(R.fc2_w), W(R.fc2_b), n, 4 * d, d, b.data());
     naive::addInPlace(x.data(), b.data(), n * d);
   }
 
@@ -130,13 +143,18 @@ std::vector<float> GpuEngine::Impl::run(const std::vector<std::int32_t>& tokens,
   }
   naive::layerNorm(final_rows, W(layout.ln_f_w), W(layout.ln_f_b), out_rows, d, a.data());
   DeviceBuffer<float> logits(out_rows * vocab);
-  naive::linear(a.data(), W(layout.tok_emb), nullptr, out_rows, d, vocab, logits.data());
+  linear(a.data(), W(layout.tok_emb), nullptr, out_rows, d, vocab, logits.data());
   return logits.download();  // la copia espera a que terminen los kernels
 }
 
-GpuEngine::GpuEngine(const engine::Weights& weights, std::size_t slots) {
+GpuEngine::GpuEngine(const engine::Weights& weights, std::size_t slots, GpuOptions options) {
   if (slots == 0) throw std::invalid_argument("el motor necesita al menos un slot");
-  impl_ = std::make_unique<Impl>(weights, slots);
+  if (options.gemm_tiles &&
+      ((options.gemm_tile != 8 && options.gemm_tile != 16 && options.gemm_tile != 32) ||
+       options.gemm_min_rows < 1)) {
+    throw std::invalid_argument("opciones de GEMM inválidas: " + options.describe());
+  }
+  impl_ = std::make_unique<Impl>(weights, slots, options);
 }
 
 GpuEngine::~GpuEngine() = default;
@@ -146,6 +164,9 @@ const ModelConfig& GpuEngine::config() const {
 }
 std::size_t GpuEngine::slots() const {
   return impl_->pos.size();
+}
+const GpuOptions& GpuEngine::options() const {
+  return impl_->options;
 }
 const char* GpuEngine::backend() const {
   return backendName();
