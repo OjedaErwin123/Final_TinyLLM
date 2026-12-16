@@ -84,3 +84,17 @@ cuentas en otro orden y con multiplicaciones y sumas fusionadas (FMA), así que 
 del mismo tamaño. Además, con la misma semilla, la generación con sampling en GPU escribe el mismo
 texto que en CPU: el generador por contador da los mismos números y diferencias de 10⁻⁵ en los
 logits no alcanzan para cambiar un token sorteado.
+
+## gpu con la GEMM con tiles (issue #30)
+
+Colab, Tesla T4, CUDA 13.0, commit `f12ed4f`, opciones `gemm_tiles,tile=16,min_rows=1` (todos los
+lineales, también los del decode de una fila, pasan por la GEMM con tiles). Los mismos 18 prompts:
+**0 fuera de tolerancia y greedy completo en todos**, con errores **idénticos** a los de gpu-naive
+medidos en la misma corrida.
+
+No es casualidad: cada hilo de la GEMM con tiles suma k = 0, 1, …, in − 1 en el mismo orden que el
+kernel naive, así que el resultado es igual bit a bit. Los tiles cambian de dónde se leen los datos
+(memoria compartida en vez de global), no las cuentas. `GemmTiled.IdenticoAlNaive` lo comprueba en
+cada build.
+
+`compute-sanitizer` (memcheck) sobre `test_gemm_tiled` (112 tests) y `test_gpu_engine`: 0 errores.

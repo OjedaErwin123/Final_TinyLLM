@@ -213,3 +213,29 @@ enlazan.
 - **Datos ya medidos:** las medianas de EXP-005 no cambian (el calentamiento sí fue 1); solo está
   mal esa columna en las filas de S6 y S7 de `exp005_engine.csv`. Se deja el archivo tal como salió
   de la corrida y la nota queda en EXP-005.
+
+## 2026-12-16 — La GEMM con tiles da lo mismo bit a bit que el naive (supuse que no)
+
+- **Afectó:** M7, issue #30 (PR #70), EXP-006.
+- **Qué supuse:** que los tiles cambiaban el orden de las sumas y que el resultado iba a diferir del
+  naive en unos pocos ε. Lo escribí en el header del kernel y en los tests, y por eso los tests solo
+  comparaban contra la CPU con una cota de error.
+- **Qué mostró la T4:** los golden con tiles dieron **exactamente** los mismos errores que los del
+  naive en los 18 prompts, a cuatro cifras.
+- **Por qué:** cada hilo acumula su salida con k = 0, 1, …, in − 1 en orden, igual que el naive; el
+  tile solo cambia desde dónde se lee. El relleno suma productos 0 · 0.
+- **Arreglo:** se corrigieron los comentarios y se agregó `GemmTiled.IdenticoAlNaive` (igualdad
+  exacta). Un mutante que recorre el tile al revés pasa los 112 tests con cota y lo detecta solo
+  ese test.
+
+## 2026-12-16 — Golden gpu del modelo entrenado: errores distintos a los registrados en el #27
+
+- **Afectó:** `docs/report/correctitud.md` (tabla de gpu-naive), sin efecto en la correctitud.
+- **Qué se vio:** en la corrida de EXP-006 (`f12ed4f`), el golden de gpu-naive de `trained` dio
+  errores máximos de 7,6·10⁻⁶ a 3,2·10⁻⁵; la tabla del #27 dice 6,7·10⁻⁶ a 1,1·10⁻⁵. Para
+  `test_256x2_w100` y `scale_1024x12` los números son idénticos a los del #27.
+- **Qué se sabe:** los kernels naive no cambiaron desde el #27 y siguen 30 veces por debajo de la
+  tolerancia (10⁻³), con greedy 50/50.
+- **Qué no se sabe:** la causa. Como solo cambia el modelo entrenado, sospecho del archivo
+  exportado en Drive (`export/trained`), no del código. Pendiente: comparar el hash de
+  `weights.bin` con `configs/models.json` y, si coincide, repetir el golden en `5a24e2a`.

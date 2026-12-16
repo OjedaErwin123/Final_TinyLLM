@@ -52,8 +52,8 @@ void expectClose(const std::vector<float>& got, const std::vector<float>& want, 
     ASSERT_NEAR(got[i], want[i], 1e-4) << what << " " << i;
 }
 
-// Parámetros: ventana y opciones de GPU. Con gemm_tiles el orden de las sumas cambia, pero el
-// error de cada lineal queda en pocos ε (test_gemm_tiled) y entra en la misma tolerancia.
+// Parámetros: ventana y opciones de GPU. Con gemm_tiles cada lineal da lo mismo que el naive
+// (test_gemm_tiled), así que la tolerancia contra la CPU es la misma.
 class GpuEngineVsCpu : public ::testing::TestWithParam<std::tuple<int, const char*>> {};
 
 TEST_P(GpuEngineVsCpu, ForwardPrefillYDecodeEnBatch) {

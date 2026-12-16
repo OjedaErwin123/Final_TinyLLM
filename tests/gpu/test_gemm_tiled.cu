@@ -1,9 +1,10 @@
-// GEMM con tiles contra cpu::linear (issue #30). Mismos tests en emulación (CI) y con nvcc.
+// GEMM con tiles contra cpu::linear y contra naive::linear (issue #30). Mismos tests en emulación
+// (CI) y con nvcc.
 //
-// Tolerancia: la misma cota que el lineal naive (test_ops_naive.cu). Cada implementación tiene un
-// error ≤ in·ε·Σ|x_k·w_k| respecto del valor exacto, sea cual sea el orden de las sumas, así que la
-// diferencia entre las dos es ≤ 2·in·ε·Σ|x_k·w_k|. Los tiles cambian el orden de las sumas, no la
-// cota.
+// - Contra la CPU: la misma cota que el lineal naive (test_ops_naive.cu), 2·in·ε·Σ|x_k·w_k|; la
+//   GPU puede fusionar a·b + c en una FMA y la CPU no.
+// - Contra el naive: idéntico bit a bit. Cada hilo suma k = 0, 1, …, in − 1 en el mismo orden que
+//   el naive, en la misma máquina y con el mismo compilador; el relleno suma ceros.
 //
 // Bordes: x, W e y se copian con una zona extra llena de NaN detrás de los datos. Si el kernel lee
 // x fuera de su fila (un k >= in sin guarda), el NaN contamina el resultado aunque se multiplique
@@ -23,6 +24,7 @@
 
 #include "engine/cpu_ops.h"
 #include "gpu/gemm_tiled.cuh"
+#include "gpu/ops_naive.cuh"
 #include "gpu/runtime.h"
 
 namespace tinyllm::gpu {
@@ -81,6 +83,18 @@ INSTANTIATE_TEST_SUITE_P(FormasYTiles, GemmTiled,
 INSTANTIATE_TEST_SUITE_P(SinBias, GemmTiled,
                          ::testing::Values(std::make_tuple(16, 48, 40, false, 8),
                                            std::make_tuple(9, 33, 17, false, 32)));
+
+TEST(GemmTiled, IdenticoAlNaive) {
+  for (const int tile : {8, 16, 32}) {
+    const std::size_t n = 37, in = 75, out = 41;  // nada es múltiplo del tile
+    const auto x = randomVector(n * in, 4), W = randomVector(out * in, 5), b = randomVector(out, 6);
+    auto dx = copyToDevice(x), dW = copyToDevice(W), db = copyToDevice(b);
+    DeviceBuffer<float> y_naive(n * out), y_tiled(n * out);
+    naive::linear(dx.data(), dW.data(), db.data(), n, in, out, y_naive.data());
+    tiled::linear(dx.data(), dW.data(), db.data(), n, in, out, y_tiled.data(), tile);
+    EXPECT_EQ(y_tiled.download(), y_naive.download()) << "tile " << tile;
+  }
+}
 
 TEST(GemmTiledErrores, TileNoSoportadoLanza) {
   DeviceBuffer<float> x(4), W(4), y(4);

@@ -16,8 +16,10 @@
 // escritura transpuesta (05_bank_conflicts_padding.cu). Los bordes (n, in u out no múltiplos de
 // TILE) se rellenan con 0 al cargar y no se escriben (04_tiled_matmul_boundary.cu).
 //
-// El orden de las sumas cambia respecto de naive::linear: el resultado no es idéntico bit a bit,
-// pero queda dentro de la tolerancia de los golden. Solo se incluye desde archivos .cu.
+// Cada hilo acumula su salida con k = 0, 1, …, in − 1 en orden, igual que naive::linear: los tiles
+// cambian de dónde se leen los datos, no el orden de las sumas. El resultado es idéntico bit a bit
+// al naive (lo comprueban test_gemm_tiled y los golden en la T4). Los ceros del relleno no cambian
+// la suma. Solo se incluye desde archivos .cu.
 
 #include <cstddef>
 
