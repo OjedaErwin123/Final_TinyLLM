@@ -48,7 +48,8 @@ float topTwoGap(const float* logits, std::size_t n) {
 // lineales pasen por ella; tile auto, así los prompts largos usan 32 y el resto 16.
 // kGpuOpt: todas las optimizaciones del M7 hasta ahora (EXP-007): tiles, GEMV hasta 16 filas y
 // reducciones por warp.
-// kGpuFused: lo de kGpuOpt más la atención fusionada (EXP-008).
+// kGpuFused: el atajo "opt" tal como se entrega (desde EXP-008 v2 incluye la atención fusionada en
+// el prefill), con GEMV hasta 4 filas.
 enum class Backend { kCpu, kGpu, kGpuTiles, kGpuOpt, kGpuFused };
 
 const char* backendName(Backend b) {
@@ -80,10 +81,7 @@ std::unique_ptr<Engine> makeEngine(Backend backend, const Weights& w, std::size_
             "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions"));
   }
   if (backend == Backend::kGpuFused) {
-    return std::make_unique<gpu::GpuEngine>(
-        w, 1,
-        gpu::GpuOptions::parse("gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions,"
-                               "fused_attention"));
+    return std::make_unique<gpu::GpuEngine>(w, 1, gpu::GpuOptions::parse("opt"));
   }
   return std::make_unique<CpuEngine>(w, 1, threads);
 }

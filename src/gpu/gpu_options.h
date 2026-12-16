@@ -42,7 +42,7 @@ struct GpuOptions {
 
   // #32: atención fusionada con softmax online, en tiles de attn_br filas por attn_bc claves.
   bool fused_attention = false;
-  int attn_br = 8;   // 8 o 16
+  int attn_br = 16;  // 8 o 16; EXP-008: 16 gana en S3 2048 (1 138 contra 1 163 ms)
   int attn_bc = 32;  // 32 o 64 (con head_dim > 64 se usa 32)
   // Filas del grupo más grande de una llamada desde las que se usa la fusionada; con menos va la
   // naive (con warp_reductions si está prendido). EXP-008 v1: en el decode (grupos de 1 fila) la
@@ -66,10 +66,11 @@ struct GpuOptions {
   // o "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions".
   std::string describe() const;
 
-  // "opt": la mejor combinación medida hasta ahora (EXP-007 v2). Se expande al parsear, así el CSV
-  // siempre dice las opciones concretas.
+  // "opt": la mejor combinación medida hasta ahora (EXP-007 v2 más la atención fusionada de
+  // EXP-008 v2). Se expande al parsear, así el CSV siempre dice las opciones concretas.
   static constexpr const char* kOptPreset =
-      "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions";
+      "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions,"
+      "fused_attention,attn_br=16,attn_bc=32,attn_min_rows=2";
 
   // Lanza std::invalid_argument ante una opción desconocida o un valor fuera de rango.
   static GpuOptions parse(const std::string& spec);
