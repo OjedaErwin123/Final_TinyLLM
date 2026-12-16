@@ -296,3 +296,19 @@ enlazan.
     el registrado (o con `FORCE_EXPORT = True`, para registrar un modelo nuevo);
   - el notebook 04 no corre los golden si algún hash de Drive no coincide con
     `configs/models.json`.
+
+## 2026-12-16 — Sin T4 en una cuenta: la otra cuenta no veía los modelos del Drive
+
+- **Qué pasó:** la cuenta de Colab se quedó sin cuota de T4 y la corrida del #28 se hizo con otra
+  cuenta de Google. La celda de integridad falló con `FileNotFoundError` en
+  `MyDrive/TinyLLM/export/trained/weights.bin`.
+- **Cómo se encontró:** la carpeta `MyDrive/TinyLLM` existía, pero solo tenía `results/2aa62a3`
+  vacío, y `/content/drive/.shortcut-targets-by-id` estaba vacío: no había acceso directo a la
+  carpeta compartida. La había creado el propio notebook, con `mkdir -p {OUT}` en la celda de
+  configuración, al no encontrar nada en esa ruta.
+- **Arreglo:** compartir `TinyLLM` desde la cuenta original como Editor, en la cuenta nueva borrar
+  la carpeta vacía y agregar un acceso directo en *Mi unidad*, y reiniciar la sesión para volver a
+  montar Drive. Los archivos que escribe la cuenta nueva ocupan su propio espacio, lo que además
+  evita el Drive lleno de la cuenta original.
+- **Para que no se repita:** el notebook 04 comprueba que exista `export` antes del `mkdir` y se
+  detiene con las instrucciones si no está.
