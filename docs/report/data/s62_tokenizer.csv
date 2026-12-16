@@ -1,0 +1,9 @@
+scenario,case,backend,implementation,options,model,median,min,max,unit,runs,warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit
+tokenizer,"train 256 merges, 2.16 MB",cpu-seq,seq,"-",-,2630.66,2597.96,2751.2,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
+tokenizer,"train 512 merges, 2.16 MB",cpu-seq,seq,"-",-,5087.02,4611.66,5625.48,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
+tokenizer,"train 768 merges, 2.16 MB",cpu-seq,seq,"-",-,7904.97,6422.66,7907.12,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
+tokenizer,"encode 2.16 MB",cpu-seq,seq,"-",-,83.5872,81.585,94.9759,ms,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
+tokenizer,"train 256 merges, 2.16 MB",gpu,naive,"-",-,114.257,101.96,123.665,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
+tokenizer,"train 512 merges, 2.16 MB",gpu,naive,"-",-,175.73,173.836,177.08,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
+tokenizer,"train 768 merges, 2.16 MB",gpu,naive,"-",-,240.474,239.819,244.493,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
+tokenizer,"encode 2.16 MB",gpu,naive,"-",-,244.338,240.253,250.946,ms,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,1e1ee21
