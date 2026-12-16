@@ -4,6 +4,7 @@
 
 #include "gpu/ops_naive.cuh"
 #include "gpu/runtime.h"
+#include "gpu/warp_ops.cuh"
 
 namespace tinyllm::gpu::naive {
 namespace {
@@ -63,11 +64,6 @@ __global__ void kvWriteKernel(const float* qkv, const RowInfo* rows, std::size_t
       ((static_cast<std::size_t>(info.slot) * heads + head) * context + pos) * hd + j;
   keys[dst] = qkv[r * 3 * d + d + e];
   values[dst] = qkv[r * 3 * d + 2 * d + e];
-}
-
-// Primera clave visible desde la posición pos: con ventana w, la más vieja es pos − w + 1.
-__host__ __device__ inline std::size_t firstKey(std::size_t pos, std::size_t window) {
-  return (window > 0 && pos + 1 > window) ? pos + 1 - window : 0;
 }
 
 // Un hilo por (fila, cabeza, clave). Solo se calculan las claves visibles [firstKey, pos]: el
@@ -146,7 +142,7 @@ void updateConvHistory(const float* x, const GroupInfo* groups, std::size_t num_
 }
 
 void attention(const float* qkv, const RowInfo* rows, std::size_t n, const engine::ModelConfig& cfg,
-               float* keys, float* values, float* scores, float* out) {
+               float* keys, float* values, float* scores, float* out, bool warp_softmax) {
   if (n == 0) return;
   const std::size_t d = static_cast<std::size_t>(cfg.d_model);
   const std::size_t heads = static_cast<std::size_t>(cfg.n_heads);
@@ -161,9 +157,13 @@ void attention(const float* qkv, const RowInfo* rows, std::size_t n, const engin
   launch(scoresKernel, dim3(blocksFor(n * heads * context)), dim3(kBlock), qkv, rows, n, d, heads,
          context, hd, window, scale, static_cast<const float*>(keys), scores);
   TINYLLM_CHECK_LAST();
-  launch(softmaxKernel, dim3(blocksFor(n * heads)), dim3(kBlock), rows, n, heads, context, window,
-         scores);
-  TINYLLM_CHECK_LAST();
+  if (warp_softmax) {
+    warp::softmax(rows, n, heads, context, window, scores);
+  } else {
+    launch(softmaxKernel, dim3(blocksFor(n * heads)), dim3(kBlock), rows, n, heads, context, window,
+           scores);
+    TINYLLM_CHECK_LAST();
+  }
   launch(weightedValuesKernel, dim3(blocksFor(n * d)), dim3(kBlock), rows, n, d, heads, context, hd,
          window, static_cast<const float*>(scores), static_cast<const float*>(values), out);
   TINYLLM_CHECK_LAST();
