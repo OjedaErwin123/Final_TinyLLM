@@ -239,3 +239,22 @@ enlazan.
 - **Qué no se sabe:** la causa. Como solo cambia el modelo entrenado, sospecho del archivo
   exportado en Drive (`export/trained`), no del código. Pendiente: comparar el hash de
   `weights.bin` con `configs/models.json` y, si coincide, repetir el golden en `5a24e2a`.
+
+## 2026-12-16 — Causa de los golden distintos: el export del modelo entrenado cambió en Drive
+
+- **Afectó:** golden de `trained` (tablas de cpu-seq y gpu-naive en `correctitud.md`) y la
+  trazabilidad de `configs/models.json`. No afecta las mediciones de tiempo (EXP-005 y EXP-006
+  usaron todas el mismo archivo, y el tiempo no depende del valor de los pesos).
+- **Cómo se encontró:** el notebook 04 ahora compara los hashes de Drive con `configs/models.json`
+  antes de los golden. Resultado (sesión de EXP-006 v2):
+  - `trained/weights.bin`: `307116a22b6e07e5`, registrado `16baea663e533638`.
+  - `trained/reference.json`: `35f93e098406f1ee`, registrado `2ace0f27ccb4eb67`.
+  - Los dos modificados el 2026-12-15 a las 20:34 (hora del contenedor, UTC).
+  - Los otros 7 modelos coinciden y son del 2026-12-14.
+- **Qué explica:** la entrada anterior ("golden gpu del modelo entrenado: errores distintos"). La
+  tabla del #27 se midió con el export viejo y la corrida de EXP-006 con el nuevo. Los kernels no
+  tienen nada que ver.
+- **Qué falta saber:** qué sobrescribió `export/trained` ese día. `export.py` convierte un
+  checkpoint de forma determinista, así que si `weights.bin` cambió, cambió el checkpoint de
+  origen (`sweep/steps1000/ckpt.pt`), por ejemplo por volver a correr el entrenamiento del
+  notebook 01.
