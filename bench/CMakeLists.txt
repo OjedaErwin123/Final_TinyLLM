@@ -1,3 +1,12 @@
 # Benchmarks: ejecutables que miden, no tests. Escriben CSV para el informe.
 add_executable(bench_metrics bench_metrics.cpp)
 target_link_libraries(bench_metrics PRIVATE tinyllm_server tinyllm_warnings)
+
+# El commit va en cada fila del CSV, para saber qué código produjo cada número.
+execute_process(COMMAND git rev-parse --short HEAD
+                WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+                OUTPUT_VARIABLE TINYLLM_GIT_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+add_executable(bench_engine bench_engine.cpp)
+target_link_libraries(bench_engine PRIVATE tinyllm_server tinyllm_gpu tinyllm_warnings)
+target_compile_definitions(bench_engine PRIVATE TINYLLM_GIT_COMMIT="${TINYLLM_GIT_COMMIT}")

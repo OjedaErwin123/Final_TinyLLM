@@ -39,6 +39,7 @@ class CpuEngine : public Engine {
   std::vector<float> decode(const std::vector<std::size_t>& slots,
                             const std::vector<std::int32_t>& tokens) override;
   std::size_t position(std::size_t slot) const override;
+  void rewind(std::size_t slot, std::size_t pos) override;
 
  private:
   // Filas consecutivas de la entrada que pertenecen a una misma secuencia: `rows` tokens del

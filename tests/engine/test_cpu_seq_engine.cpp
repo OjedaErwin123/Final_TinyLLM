@@ -121,6 +121,23 @@ TEST(CpuSeqEngine, ValidaLosArgumentos) {
   EXPECT_THROW(CpuSeqEngine(randomWeights(cfg, 12), 0), std::invalid_argument);
 }
 
+// rewind vuelve la posición atrás: el decode siguiente escribe en esa posición otra vez. Con la
+// convolución de ancho 1 (sin historia) los logits son además los de la secuencia original.
+TEST(CpuSeqEngine, RewindRepiteElPaso) {
+  ModelConfig cfg = smallConfig(0);
+  cfg.conv_width = 1;
+  CpuSeqEngine engine(randomWeights(cfg, 15), 1);
+  engine.prefill(0, randomTokens(10, cfg.vocab_size, 16));
+  const auto first = engine.decode({0}, {7});
+  EXPECT_EQ(engine.position(0), 11u);
+  engine.rewind(0, 10);
+  EXPECT_EQ(engine.position(0), 10u);
+  EXPECT_EQ(engine.decode({0}, {7}), first);
+  EXPECT_THROW(engine.rewind(0, 12), std::invalid_argument);  // no se puede ir hacia adelante
+  EXPECT_THROW(engine.rewind(0, 0), std::invalid_argument);
+  EXPECT_THROW(engine.rewind(1, 5), std::invalid_argument);
+}
+
 TEST(CpuSeqEngine, ContextoLleno) {
   const ModelConfig cfg = smallConfig(0);
   CpuSeqEngine engine(randomWeights(cfg, 13), 1);

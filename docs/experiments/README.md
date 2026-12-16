@@ -4,6 +4,10 @@ Una entrada por experimento, **incluidos los que fallaron o no cambiaron nada**,
 en que se corrieron: `EXP-001.md`, `EXP-002.md`, ... Se copia `TEMPLATE.md`.
 
 Cada paso de optimización GPU es un experimento: hipótesis, un cambio, medición con el resto fijo.
+Cada experimento registra **todos sus intentos** (sección "Intentos" de la plantilla), con un tag de
+git por intento que sea un kernel distinto, para que el camino de prueba y error se pueda seguir y
+repetir. Lo que se rompe en el camino (resultados incorrectos, errores del sanitizer) va además al
+journal.
 
 | ID | Fecha | Parte | Pregunta | Resultado en una línea |
 |---|---|---|---|---|

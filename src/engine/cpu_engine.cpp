@@ -38,6 +38,12 @@ std::size_t CpuEngine::position(std::size_t slot) const {
   return pos_[slot];
 }
 
+void CpuEngine::rewind(std::size_t slot, std::size_t pos) {
+  if (slot >= pos_.size()) throw std::invalid_argument("slot fuera de rango");
+  if (pos == 0 || pos > pos_[slot]) throw std::invalid_argument("rewind: posición inválida");
+  pos_[slot] = pos;
+}
+
 void CpuEngine::checkTokens(const std::vector<std::int32_t>& tokens) const {
   for (const std::int32_t t : tokens) {
     if (t < 0 || t >= config().vocab_size) {
