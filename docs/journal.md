@@ -213,3 +213,48 @@ enlazan.
 - **Datos ya medidos:** las medianas de EXP-005 no cambian (el calentamiento sí fue 1); solo está
   mal esa columna en las filas de S6 y S7 de `exp005_engine.csv`. Se deja el archivo tal como salió
   de la corrida y la nota queda en EXP-005.
+
+## 2026-12-16 — La GEMM con tiles da lo mismo bit a bit que el naive (supuse que no)
+
+- **Afectó:** M7, issue #30 (PR #70), EXP-006.
+- **Qué supuse:** que los tiles cambiaban el orden de las sumas y que el resultado iba a diferir del
+  naive en unos pocos ε. Lo escribí en el header del kernel y en los tests, y por eso los tests solo
+  comparaban contra la CPU con una cota de error.
+- **Qué mostró la T4:** los golden con tiles dieron **exactamente** los mismos errores que los del
+  naive en los 18 prompts, a cuatro cifras.
+- **Por qué:** cada hilo acumula su salida con k = 0, 1, …, in − 1 en orden, igual que el naive; el
+  tile solo cambia desde dónde se lee. El relleno suma productos 0 · 0.
+- **Arreglo:** se corrigieron los comentarios y se agregó `GemmTiled.IdenticoAlNaive` (igualdad
+  exacta). Un mutante que recorre el tile al revés pasa los 112 tests con cota y lo detecta solo
+  ese test.
+
+## 2026-12-16 — Golden gpu del modelo entrenado: errores distintos a los registrados en el #27
+
+- **Afectó:** `docs/report/correctitud.md` (tabla de gpu-naive), sin efecto en la correctitud.
+- **Qué se vio:** en la corrida de EXP-006 (`f12ed4f`), el golden de gpu-naive de `trained` dio
+  errores máximos de 7,6·10⁻⁶ a 3,2·10⁻⁵; la tabla del #27 dice 6,7·10⁻⁶ a 1,1·10⁻⁵. Para
+  `test_256x2_w100` y `scale_1024x12` los números son idénticos a los del #27.
+- **Qué se sabe:** los kernels naive no cambiaron desde el #27 y siguen 30 veces por debajo de la
+  tolerancia (10⁻³), con greedy 50/50.
+- **Qué no se sabe:** la causa. Como solo cambia el modelo entrenado, sospecho del archivo
+  exportado en Drive (`export/trained`), no del código. Pendiente: comparar el hash de
+  `weights.bin` con `configs/models.json` y, si coincide, repetir el golden en `5a24e2a`.
+
+## 2026-12-16 — Causa de los golden distintos: el export del modelo entrenado cambió en Drive
+
+- **Afectó:** golden de `trained` (tablas de cpu-seq y gpu-naive en `correctitud.md`) y la
+  trazabilidad de `configs/models.json`. No afecta las mediciones de tiempo (EXP-005 y EXP-006
+  usaron todas el mismo archivo, y el tiempo no depende del valor de los pesos).
+- **Cómo se encontró:** el notebook 04 ahora compara los hashes de Drive con `configs/models.json`
+  antes de los golden. Resultado (sesión de EXP-006 v2):
+  - `trained/weights.bin`: `307116a22b6e07e5`, registrado `16baea663e533638`.
+  - `trained/reference.json`: `35f93e098406f1ee`, registrado `2ace0f27ccb4eb67`.
+  - Los dos modificados el 2026-12-15 a las 20:34 (hora del contenedor, UTC).
+  - Los otros 7 modelos coinciden y son del 2026-12-14.
+- **Qué explica:** la entrada anterior ("golden gpu del modelo entrenado: errores distintos"). La
+  tabla del #27 se midió con el export viejo y la corrida de EXP-006 con el nuevo. Los kernels no
+  tienen nada que ver.
+- **Qué falta saber:** qué sobrescribió `export/trained` ese día. `export.py` convierte un
+  checkpoint de forma determinista, así que si `weights.bin` cambió, cambió el checkpoint de
+  origen (`sweep/steps1000/ckpt.pt`), por ejemplo por volver a correr el entrenamiento del
+  notebook 01.

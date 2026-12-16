@@ -1,0 +1,36 @@
+scenario,case,backend,implementation,options,model,median,min,max,unit,runs,warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit
+S1,"batch 1, context 32",gpu,naive,"-",trained,2.12157,2.10319,2.14051,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 256",gpu,naive,"-",trained,2.4386,2.41705,3.36446,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S7,"16 clients, prompt 64, 64 new tokens",gpu,naive,"-",trained,1870.79,1864.84,1881.14,tokens/s,5,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 512",gpu,naive,"-",scale_1024x12,3529.98,3468.06,3562.03,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 2048",gpu,naive,"-",scale_1024x12,15299.2,15115.3,15689.9,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 1, context 2048",gpu,naive,"-",scale_1024x12,23.1181,23.0341,23.478,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 16, context 2048",gpu,naive,"-",scale_1024x12,138.66,137.498,139.919,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 32",gpu,opt,"gemm_tiles,tile=8,min_rows=2",trained,2.12575,2.10259,2.14039,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 256",gpu,opt,"gemm_tiles,tile=8,min_rows=2",trained,2.40669,2.38254,2.98345,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S7,"16 clients, prompt 64, 64 new tokens",gpu,opt,"gemm_tiles,tile=8,min_rows=2",trained,4090.48,3886.5,4202.82,tokens/s,5,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 512",gpu,opt,"gemm_tiles,tile=8,min_rows=2",scale_1024x12,581.015,578.993,587.651,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 2048",gpu,opt,"gemm_tiles,tile=8,min_rows=2",scale_1024x12,3560.13,3542.96,3570.66,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 1, context 2048",gpu,opt,"gemm_tiles,tile=8,min_rows=2",scale_1024x12,23.1737,23.0315,23.8248,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 16, context 2048",gpu,opt,"gemm_tiles,tile=8,min_rows=2",scale_1024x12,54.5416,53.9574,56.1497,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 32",gpu,opt,"gemm_tiles,tile=16,min_rows=2",trained,2.07375,2.06432,2.09926,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 256",gpu,opt,"gemm_tiles,tile=16,min_rows=2",trained,2.34683,2.33657,2.38241,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S7,"16 clients, prompt 64, 64 new tokens",gpu,opt,"gemm_tiles,tile=16,min_rows=2",trained,4379.04,4220.37,4386.28,tokens/s,5,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 512",gpu,opt,"gemm_tiles,tile=16,min_rows=2",scale_1024x12,373.228,368.054,374.888,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 2048",gpu,opt,"gemm_tiles,tile=16,min_rows=2",scale_1024x12,2672.15,2669.71,2674.47,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 1, context 2048",gpu,opt,"gemm_tiles,tile=16,min_rows=2",scale_1024x12,23.1728,23.0426,23.6804,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 16, context 2048",gpu,opt,"gemm_tiles,tile=16,min_rows=2",scale_1024x12,50.3494,48.6039,51.9436,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 32",gpu,opt,"gemm_tiles,tile=32,min_rows=2",trained,2.06593,2.06215,2.11415,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 256",gpu,opt,"gemm_tiles,tile=32,min_rows=2",trained,2.35215,2.32486,2.39407,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S7,"16 clients, prompt 64, 64 new tokens",gpu,opt,"gemm_tiles,tile=32,min_rows=2",trained,3963.05,3939.06,3982.04,tokens/s,5,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 512",gpu,opt,"gemm_tiles,tile=32,min_rows=2",scale_1024x12,291.112,287.32,293.945,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 2048",gpu,opt,"gemm_tiles,tile=32,min_rows=2",scale_1024x12,2205.75,2204.75,2220.01,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 1, context 2048",gpu,opt,"gemm_tiles,tile=32,min_rows=2",scale_1024x12,23.1996,23.0678,23.6519,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 16, context 2048",gpu,opt,"gemm_tiles,tile=32,min_rows=2",scale_1024x12,54.8394,54.5973,55.216,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 32",gpu,opt,"gemm_tiles,tile=16,min_rows=1",trained,1.39151,1.37986,1.49526,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S1,"batch 1, context 256",gpu,opt,"gemm_tiles,tile=16,min_rows=1",trained,1.67919,1.66911,1.69484,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S7,"16 clients, prompt 64, 64 new tokens",gpu,opt,"gemm_tiles,tile=16,min_rows=1",trained,4360.91,4318.53,4398.49,tokens/s,5,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 512",gpu,opt,"gemm_tiles,tile=16,min_rows=1",scale_1024x12,363.525,362.774,365.041,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S3,"prompt 2048",gpu,opt,"gemm_tiles,tile=16,min_rows=1",scale_1024x12,2671.61,2670.64,2673.3,ms to first token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 1, context 2048",gpu,opt,"gemm_tiles,tile=16,min_rows=1",scale_1024x12,19.7057,19.0675,19.9752,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f
+S2,"batch 16, context 2048",gpu,opt,"gemm_tiles,tile=16,min_rows=1",scale_1024x12,49.6373,48.7534,51.8913,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,f12ed4f

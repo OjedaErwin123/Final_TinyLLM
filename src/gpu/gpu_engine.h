@@ -17,12 +17,14 @@
 
 #include "engine/engine.h"
 #include "engine/weights.h"
+#include "gpu/gpu_options.h"
 
 namespace tinyllm::gpu {
 
 class GpuEngine final : public engine::Engine {
  public:
-  GpuEngine(const engine::Weights& weights, std::size_t slots);  // copia los pesos a la GPU
+  // Copia los pesos a la GPU. Con las opciones por defecto es gpu-naive.
+  GpuEngine(const engine::Weights& weights, std::size_t slots, GpuOptions options = {});
   ~GpuEngine() override;
 
   GpuEngine(const GpuEngine&) = delete;
@@ -38,6 +40,7 @@ class GpuEngine final : public engine::Engine {
   void rewind(std::size_t slot, std::size_t pos) override;
 
   const char* backend() const;  // "GPU (nvcc)" o "CPU emulation (threads)"
+  const GpuOptions& options() const;
 
  private:
   struct Impl;
