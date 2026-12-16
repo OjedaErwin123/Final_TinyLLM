@@ -60,10 +60,12 @@ set(TINYLLM_GPU_SOURCES
   gpu/device_info.cu
   gpu/gemm_tiled.cu
   gpu/warp_ops.cu
-  gpu/attention_fused.cu)
+  gpu/attention_fused.cu
+  gpu/sampling_gpu.cu)
 tinyllm_cuda_sources(${TINYLLM_GPU_SOURCES})
 add_library(tinyllm_gpu STATIC ${TINYLLM_GPU_SOURCES} gpu/gpu_options.cpp)
 target_link_libraries(tinyllm_gpu PUBLIC tinyllm_gpu_runtime tinyllm_engine tinyllm_tokenizer
+                      tinyllm_sampling
                       PRIVATE tinyllm_warnings)
 if(USE_CUDA)
   # Quien enlace la biblioteca (también desde .cpp) necesita el runtime de CUDA.
