@@ -55,6 +55,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python.sweeps_table
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_sweeps_table
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
+  add_test(NAME python.hf_tokenizer_bench
+           COMMAND ${Python3_EXECUTABLE} -m unittest -v test_hf_tokenizer_bench
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
   add_test(NAME python.sampling_reference
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_sampling_reference
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)

@@ -3,7 +3,7 @@
 Filas: modelo y caso, en el orden del CSV. Columnas: cada variante (backend, implementación y
 opciones). Cada celda: mediana [mínimo–máximo]; con una sola corrida, solo el valor.
 
-    python python/sweeps_table.py sweeps.csv [--out tablas.md]
+    python python/sweeps_table.py sweeps.csv [otro.csv ...] [--out tablas.md]
 """
 
 import argparse
@@ -59,10 +59,10 @@ def tables(rows):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("csv")
+    p.add_argument("csv", nargs="+")
     p.add_argument("--out")
     a = p.parse_args(argv)
-    text = tables(load(a.csv))
+    text = tables([r for path in a.csv for r in load(path)])
     print(text)
     if a.out:
         with open(a.out, "w") as f:
