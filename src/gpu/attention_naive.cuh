@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "common/hd.h"
 #include "engine/weights.h"
 #include "gpu/kv_cache.cuh"
 
@@ -43,9 +44,15 @@ void causalConv(const float* x, const RowInfo* rows, std::size_t n, const float*
 void updateConvHistory(const float* x, const GroupInfo* groups, std::size_t num_groups,
                        float* history, std::size_t d, std::size_t width);
 
+// Primera clave visible desde la posición pos: con ventana w, la más vieja es pos − w + 1.
+TINYLLM_HD inline std::size_t firstKey(std::size_t pos, std::size_t window) {
+  return (window > 0 && pos + 1 > window) ? pos + 1 - window : 0;
+}
+
 // Escribe K y V de las n filas en el caché de la capa y calcula la atención de esas n queries.
 // qkv[n, 3d], out[n, d]. `scores` es un buffer de trabajo de n · heads · context floats.
+// warp_softmax: el softmax con un warp por fila de warp_ops (#33) en vez de un hilo por fila.
 void attention(const float* qkv, const RowInfo* rows, std::size_t n, const engine::ModelConfig& cfg,
-               float* keys, float* values, float* scores, float* out);
+               float* keys, float* values, float* scores, float* out, bool warp_softmax = false);
 
 }  // namespace tinyllm::gpu::naive

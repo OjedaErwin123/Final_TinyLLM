@@ -10,6 +10,9 @@
 //   "gemm_tiles"                            -> GEMM con tiles, tile 16, solo con 2 o más filas
 //   "gemm_tiles,tile=32,min_rows=1"         -> tile 32 y también el decode de una fila
 //   "gemm_tiles,tile=auto,min_rows=1"       -> tile según las filas de cada lineal (EXP-006 v2)
+//   "gemv,gemv_rows=16"                     -> GEMV por warp para lineales de hasta 16 filas
+//   "warp_reductions"                       -> layer norm y softmax con un warp por fila
+// Se combinan separando con comas; el GEMV tiene prioridad sobre los tiles cuando aplica.
 
 #include <cstddef>
 #include <string>
@@ -27,7 +30,15 @@ struct GpuOptions {
   int gemm_tile = 16;
   int gemm_min_rows = 2;  // filas desde las que se usan tiles; 1 = también el decode de una fila
 
-  bool any() const { return gemm_tiles; }
+  // #31: GEMV con un warp por salida para los lineales de hasta gemv_max_rows filas (el decode).
+  static constexpr int kMaxGemvRows = 16;  // igual que warp::kMaxGemvRows
+  bool gemv = false;
+  int gemv_max_rows = 1;  // 1..kMaxGemvRows
+
+  // #33: layer norm y softmax de la atención con un warp por fila en vez de un hilo por fila.
+  bool warp_reductions = false;
+
+  bool any() const { return gemm_tiles || gemv || warp_reductions; }
 
   // Tile que usa un lineal de n filas.
   int tileFor(std::size_t n) const {
@@ -35,8 +46,14 @@ struct GpuOptions {
     return n >= static_cast<std::size_t>(kAutoRows) ? 32 : 16;
   }
 
-  // "-" si todo está apagado; si no, el texto normalizado, p. ej. "gemm_tiles,tile=16,min_rows=2".
+  // "-" si todo está apagado; si no, el texto normalizado, p. ej. "gemm_tiles,tile=16,min_rows=2"
+  // o "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions".
   std::string describe() const;
+
+  // "opt": la mejor combinación medida hasta ahora (EXP-007 v2). Se expande al parsear, así el CSV
+  // siempre dice las opciones concretas.
+  static constexpr const char* kOptPreset =
+      "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions";
 
   // Lanza std::invalid_argument ante una opción desconocida o un valor fuera de rango.
   static GpuOptions parse(const std::string& spec);

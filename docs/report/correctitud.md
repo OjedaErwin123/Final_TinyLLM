@@ -104,3 +104,27 @@ cada build.
 dos backends con el mismo archivo, y `test_256x2_w100` y `scale_1024x12` sí eran los registrados.
 Las cifras de `trained` con el modelo final se toman en la próxima corrida, que ya verifica los
 hashes antes de los golden.
+
+## gpu con todas las optimizaciones del M7 hasta EXP-007 (issues #30, #31, #33)
+
+Colab, Tesla T4, CUDA 13.0, commit `62152f3`, opciones
+`gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,warp_reductions`. Hashes de los modelos
+verificados contra `configs/models.json` antes de correr (modelo entrenado restaurado).
+
+| Modelo | Prompt (tokens) | Error abs. máx. gpu-opt | Error abs. máx. gpu-naive (misma corrida) | Fuera | Greedy |
+|---|---:|---:|---:|---:|---:|
+| `trained` | 1 | 1,9·10⁻⁶ | 7,2·10⁻⁶ | 0 | 50/50 |
+| | 8 | 4,3·10⁻⁶ | 8,6·10⁻⁶ | 0 | 50/50 |
+| | 32 | 5,7·10⁻⁶ | 1,0·10⁻⁵ | 0 | 50/50 |
+| | 128 | 8,6·10⁻⁶ | 8,6·10⁻⁶ | 0 | 50/50 |
+| | 256 | 6,7·10⁻⁶ | 1,2·10⁻⁵ | 0 | 1/1 |
+| `test_256x2_w100` | 1 a 512 (8 prompts) | ≤ 6,0·10⁻⁷ | ≤ 7,7·10⁻⁷ | 0 | completo |
+| `scale_1024x12` | 1 a 2048 (5 prompts) | ≤ 3,7·10⁻⁶ | ≤ 4,3·10⁻⁶ | 0 | completo |
+
+El GEMV y las reducciones por warp suman en otro orden que la CPU (32 sumas parciales y un árbol), y
+el error baja: el de una suma en árbol crece con log₂(n) y el de una suma en serie, con n. La
+diferencia con la tabla del #27 en `trained` (≤ 1,1·10⁻⁵ allí, ≤ 1,2·10⁻⁵ aquí con gpu-naive) viene
+del `reference.json` regenerado en otra CPU (journal, 2026-12-16).
+
+`compute-sanitizer` (memcheck) sobre `test_warp_ops`, `test_gpu_engine` y `test_gpu_attention_naive`:
+0 errores.

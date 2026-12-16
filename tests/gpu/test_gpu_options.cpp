@@ -44,9 +44,27 @@ TEST(GpuOptions, TileAutoSegunLasFilas) {
   EXPECT_EQ(GpuOptions::parse("gemm_tiles,tile=8").tileFor(2048), 8);  // fijo: no depende de n
 }
 
+TEST(GpuOptions, GemvYReduccionesPorWarp) {
+  const GpuOptions o = GpuOptions::parse("warp_reductions,gemv,gemv_rows=16,gemm_tiles,tile=auto");
+  EXPECT_TRUE(o.gemv && o.warp_reductions && o.gemm_tiles);
+  EXPECT_EQ(o.gemv_max_rows, 16);
+  EXPECT_EQ(o.describe(), "gemm_tiles,tile=auto,min_rows=2,gemv,gemv_rows=16,warp_reductions");
+  const GpuOptions again = GpuOptions::parse(o.describe());
+  EXPECT_EQ(again.describe(), o.describe());
+  EXPECT_EQ(GpuOptions::parse("gemv").gemv_max_rows, 1);
+  EXPECT_EQ(GpuOptions::parse("warp_reductions").describe(), "warp_reductions");
+}
+
+TEST(GpuOptions, OptEsLaMejorCombinacionMedida) {
+  EXPECT_EQ(GpuOptions::parse("opt").describe(),
+            "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions");
+  EXPECT_THROW(GpuOptions::parse("opt,gemv"), std::invalid_argument);  // "opt" va solo
+}
+
 TEST(GpuOptions, RechazaLoInvalido) {
   for (const char* spec :
        {"gemm", "gemm_tiles,tile=12", "gemm_tiles,tile=16x", "gemm_tiles,tile=automatico",
+        "gemv,gemv_rows=0", "gemv,gemv_rows=17", "gemv_rows=4", "warp_reductions=1",
         "gemm_tiles,min_rows=0", "tile=16", "gemm_tiles,tile", "gemm_tiles=1"}) {
     EXPECT_THROW(GpuOptions::parse(spec), std::invalid_argument) << spec;
   }
