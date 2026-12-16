@@ -114,3 +114,139 @@ casos da entre 0,94× y 1,25×, con un rango min–max muy ancho. Algunos ejempl
 
 El código es el mismo en todos los tamaños. La hipótesis es que el segundo vCPU de la VM de Colab no
 siempre está disponible (es compartido). Se revisa con el barrido de hilos del #34.
+
+## 6.2.2–6.2.4 y 6.2.6 — Prefill, decode, batching y concurrencia
+
+- **Commit:** `2be948f` (PR #76).
+- **Sesión:** 2026-12-16, de 21:58 a 22:51 UTC, a 1 590 MHz sin throttling, entre 48 y 61 °C.
+- **Datos:** `data/s62_sweeps.csv`, `data/s62_metrics.csv` y `data/s62_sweeps_gpu.txt`. Las tablas
+  salen de `python/sweeps_table.py`.
+- **Qué se midió:**
+  - GPU con el atajo `opt`.
+  - CPU solo en `trained` y `scale_512x12`, hasta 512 tokens. Un prefill de 2 048 en cpu-seq con
+    el modelo de escala tarda minutos por corrida.
+  - Las corridas de más de 1 s se midieron 3 veces.
+
+### Prefill (tiempo al primer token)
+
+| Modelo | 32 | 128 | 512 | 2 048 |
+|---|---:|---:|---:|---:|
+| trained, cpu-seq / cpu-mt / GPU | 195 / 101 / 3,0 ms | 743 / 415 / 5,8 ms | (256: 1 561 / 841 / 8,3 ms) | — |
+| scale_512x12, cpu-seq / cpu-mt / GPU | 1 604 / 815 / 11,1 ms | 6 248 / 3 261 / 13,5 ms | 25 730 / 15 500 / 55,2 ms | GPU 299 ms |
+| scale_768x12, GPU | 9,1 ms | 30,4 ms | 119 ms | 604 ms |
+| scale_1024x6, GPU | 7,1 ms | 25,7 ms | 102 ms | 499 ms |
+| scale_1024x12, GPU | 14,6 ms | 51,8 ms | 205 ms | 1 005 ms |
+| scale_1024x12_w512, GPU | 14,9 ms | 52,9 ms | 211 ms | 895 ms |
+| scale_1024x12_w128, GPU | 14,6 ms | 52,1 ms | 198 ms | 807 ms |
+
+**La GPU es 100× más rápida en el entrenado y 280× en el de escala.** El entrenado con 256 tokens
+tarda 8,3 ms contra 841 ms en cpu-mt. `scale_512x12` con 512 tokens tarda 55 ms contra 15,5 s.
+Con más filas, la GPU se acerca a su régimen de cómputo y la CPU no, como en §6.2.1.
+
+**El costo escala como predice el conteo de FLOP:**
+- **Duplicar las capas duplica el tiempo:** `scale_1024x6` contra `scale_1024x12` con 2 048
+  tokens da 2,01×.
+- **Duplicar d_model casi lo cuadruplica:** de 512 a 1 024 da 3,36×. Los lineales crecen con d²,
+  y la parte de la atención y de los kernels elemento a elemento solo con d.
+- **Con 2 048 tokens, la ventana se nota:** 1 005 ms sin ventana, 895 ms con 512 y 807 ms con
+  128. La atención fusionada no lee los tiles de claves que quedan fuera de la ventana. Lo que
+  sobra (807 ms) son los lineales, que la ventana no cambia.
+
+**Ruido:** en `scale_512x12` con 32 tokens, el rango min–max es ancho (9,9–12,8 ms) y la mediana es
+mayor que la de `scale_768x12` (9,1 ms). Fue el primer modelo que corrió en GPU después de las
+corridas de CPU. Con 32 tokens el tiempo es casi todo lanzamientos, así que lo tomo como ruido y no
+como un efecto del modelo.
+
+### Decode según el contexto (ms por token, batch 1)
+
+| Contexto | trained GPU, con / sin caché | trained cpu-seq, con / sin caché | scale_1024x12, con / sin caché | w512, con caché | w128, con caché |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 0,94 / 3,2 | 6,3 / 181 | 3,6 / 14,9 | 3,6 | 3,6 |
+| 128 | 1,11 / 5,9 | 6,7 / 743 | 3,8 / 52,6 | 3,9 | 3,9 |
+| 256 | 0,80 / 4,8 | 7,4 / 1 658 | 4,3 / 103 | 4,3 | 4,0 |
+| 512 | — | — | 4,7 / 209 | 4,7 | 4,0 |
+| 1 024 | — | — | 5,6 / 451 | 4,7 | 4,0 |
+| 2 048 | — | — | 7,4 / 1 036 | 4,6 | 4,0 |
+
+**Con KV cache, el costo por token casi no crece; sin él, crece con el contexto.**
+- Con caché, cada paso calcula una fila y lee las c claves ya guardadas. En `scale_1024x12`, de 32
+  a 2 048 sube de 3,6 a 7,4 ms: los 3,8 ms extra son la atención sobre 2 048 posiciones en 12
+  capas.
+- Sin caché, cada token repite el prefill de los c tokens: de 14,9 a 1 036 ms, 140× más que con
+  caché en 2 048. Crece casi lineal y no cuadrático porque, en este rango, mandan los lineales (un
+  costo por fila). La parte cuadrática de la atención es menor.
+
+**La ventana pone techo al decode.** Con ventana W, la atención lee como mucho W claves, así que el
+costo deja de crecer a partir de c = W:
+- con 512, se queda en 4,7 ms desde 512;
+- con 128, en 4,0 ms desde 128.
+
+Esto es lo que justifica las configuraciones con ventana para contextos largos.
+
+**Anomalía sin explicar:** en el modelo entrenado en GPU, el decode con contexto 256 (0,80 ms) es
+más rápido que con 128 (1,11 ms). El rango de 256 llega hasta 1,33 ms. El código es el mismo, y
+256 es justo el contexto máximo del modelo. No encontré una causa en el código. Queda para revisar
+con nsys (#38).
+
+### Batching (servidor, modelo entrenado, 64 clientes)
+
+| max_batch | cpu-seq | cpu-mt | GPU | KV cache del entrenado | KV cache de scale_1024x12 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 80 tok/s | 114 tok/s | 1 628 tok/s | 3,0 MiB | 192 MiB |
+| 4 | 81 | 125 | 4 186 | 12 MiB | 769 MiB |
+| 16 | 81 | 128 | 5 374 | 48 MiB | 3 074 MiB |
+| 64 | 82 | 127 | 7 669 | 193 MiB | 12 297 MiB |
+
+**En la GPU, el batching multiplica el throughput por 4,7. En la CPU no cambia nada.**
+- **En la GPU:** un paso de decode con 1 fila está limitado por leer los pesos (§6.2.1: el GEMV va
+  a 216 GB/s). Con B filas, los pesos se leen una vez para las B, así que el costo por token cae
+  casi como 1/B hasta que pesan otros costos: el sampling en CPU, la copia de logits y la
+  planificación.
+- **En la CPU:** la CPU no está limitada por leer los pesos, sino por las operaciones de cada
+  fila. Su costo por token es el mismo con cualquier B.
+
+**Memoria del KV cache:** son 2 · capas · slots · contexto · d · 4 B (más la historia de la
+convolución). Es lineal en los slots.
+- El entrenado usa 3 MiB por slot.
+- `scale_1024x12` usa 192 MiB por slot. Con 64 slots son 12 GiB de los 15 GiB de la T4; sumando
+  los pesos, eso es casi el límite.
+
+En el modelo de escala, la memoria del caché, y no el cómputo, es lo que limita el batch.
+
+### Concurrencia (servidor de 16 slots, 4 requests por cliente)
+
+| Clientes | GPU: tok/s | GPU: latencia p50 / p95 | GPU: primer token p50 / p95 | cpu-seq: tok/s | cpu-seq: latencia p50 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1 649 | 38,5 / 39,4 ms | 1,8 / 1,8 ms | 81 | 790 ms |
+| 4 | 4 191 | 60,9 / 61,4 ms | 4,7 / 7,7 ms | 81 | 3 120 ms |
+| 16 | 6 121 | 166 / 174 ms | 12,2 / 25,5 ms | 82 | 12 511 ms |
+
+**La concurrencia cambia throughput por latencia.**
+- **En la GPU:** de 1 a 16 clientes, el throughput sube 3,7× y la latencia p50 sube 4,3×. Cada
+  request comparte los pasos con los demás.
+- **El primer token** se mantiene bajo (p95 de 25 ms con 16 clientes): el batching continuo mete
+  el prefill de un request nuevo en el siguiente paso sin esperar a que terminen los otros.
+- **En cpu-seq:** el throughput no cambia (81 tok/s), así que la latencia crece casi lineal con
+  los clientes (16 × 790 ms ≈ 12,5 s). Los requests solo esperan su turno.
+- **En cpu-mt:** hay ruido, por ejemplo 4 clientes da menos throughput que 1 (116 contra
+  133 tok/s), con rangos de 75 a 144. Es la misma variación de la VM vista en §6.2.1 (#34).
+
+### Métricas: atómicos contra mutex (`bench_metrics`, ns por token registrado)
+
+| Lectores del `/metrics` | atomic | atomic relaxed | mutex |
+|---|---:|---:|---:|
+| ninguno | 8,9 | 8,6 | 10,3 |
+| 1 cada 5 ms | 9,0 | 8,7 | 25,3 |
+| 1 sin pausa | 9,0 | 9,1 | 65,4 |
+| 2 sin pausa | 19,8 | 20,0 | 85,3 |
+
+**Con atómicos, el costo no depende de los lectores salvo por contención de la línea de caché.**
+- **Con un lector:** el atómico cuesta lo mismo con o sin él (9 ns). El mutex pasa de 10 a 65 ns,
+  porque el lector lo toma y el escritor espera.
+- **Con 2 lectores sin pausa:** el atómico sube a 20 ns. Los 2 vCPU se reparten 3 hilos, y la
+  línea de caché del contador rebota entre núcleos.
+- **`relaxed` no gana nada medible** sobre el orden por defecto en x86.
+
+Incluso el peor caso (85 ns) es un 0,014 % de los 0,6 ms por token del servidor en GPU. La
+diferencia importa en el diseño (el scheduler no se bloquea esperando a un lector), pero no en el
+throughput.

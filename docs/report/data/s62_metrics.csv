@@ -1,0 +1,13 @@
+variante,escenario,lectores,periodo_ms,tokens,corridas,mediana_ns,min_ns,max_ns
+atomic,0 lectores,0,0,2000000,10,8.91761,8.84078,9.49566
+atomic-relaxed,0 lectores,0,0,2000000,10,8.55255,8.45545,8.73919
+mutex,0 lectores,0,0,2000000,10,10.3381,10.1617,11.2398
+atomic,1 lector cada 5 ms,1,5,2000000,10,8.98664,8.96022,9.19819
+atomic-relaxed,1 lector cada 5 ms,1,5,2000000,10,8.74626,8.57908,10.3449
+mutex,1 lector cada 5 ms,1,5,2000000,10,25.3252,25.0759,26.4152
+atomic,1 lector sin pausa,1,0,2000000,10,8.99047,8.94917,9.35518
+atomic-relaxed,1 lector sin pausa,1,0,2000000,10,9.05733,8.90845,9.80183
+mutex,1 lector sin pausa,1,0,2000000,10,65.4228,53.0137,236.376
+atomic,2 lectores sin pausa,2,0,2000000,10,19.7849,15.4947,28.5826
+atomic-relaxed,2 lectores sin pausa,2,0,2000000,10,19.9991,17.9492,27.0882
+mutex,2 lectores sin pausa,2,0,2000000,10,85.2674,80.2339,88.6171

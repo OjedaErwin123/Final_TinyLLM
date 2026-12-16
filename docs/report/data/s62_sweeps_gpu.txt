@@ -1,0 +1,4 @@
+timestamp, clocks.current.sm [MHz], clocks.max.sm [MHz], clocks.current.memory [MHz], temperature.gpu, power.draw [W], clocks_event_reasons.active
+2026/12/16 21:58:36.136, 1590 MHz, 1590 MHz, 5000 MHz, 48, 36.19 W, 0x0000000000000000
+2026/12/16 21:58:36.247, 1590 MHz, 1590 MHz, 5000 MHz, 48, 34.14 W, 0x0000000000000000
+2026/12/16 22:51:05.427, 1590 MHz, 1590 MHz, 5000 MHz, 61, 42.46 W, 0x0000000000000000

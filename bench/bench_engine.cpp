@@ -40,6 +40,7 @@
 #include <thread>
 #include <vector>
 
+#include "bench_common.h"
 #include "engine/cpu_mt_engine.h"
 #include "engine/cpu_seq_engine.h"
 #include "gpu/bpe_gpu.h"
@@ -52,14 +53,10 @@
 #include "server/server.h"
 #include "tokenizer/bpe_train.h"
 
-#ifndef TINYLLM_GIT_COMMIT
-#define TINYLLM_GIT_COMMIT "desconocido"
-#endif
-
 namespace {
 
 using namespace tinyllm;
-using Clock = std::chrono::steady_clock;
+using namespace tinyllm::bench;
 
 struct Args {
   std::string models, corpus = "data/corpus.txt", csv;
@@ -73,119 +70,6 @@ struct Args {
   // cada una, para barrer parámetros en una sola ejecución.
   std::vector<gpu::GpuOptions> gpu_configs = {gpu::GpuOptions{}};
 };
-
-std::vector<std::string> split(const std::string& s) {
-  std::vector<std::string> out;
-  std::stringstream ss(s);
-  for (std::string item; std::getline(ss, item, ',');) out.push_back(item);
-  return out;
-}
-
-struct Stats {
-  double median, min, max;
-};
-
-// Corre setup() y fn() warmup + runs veces y mide solo fn().
-Stats measure(int warmup, int runs, const std::function<void()>& fn,
-              const std::function<void()>& setup = nullptr) {
-  std::vector<double> ms;
-  for (int i = 0; i < warmup + runs; ++i) {
-    if (setup) setup();
-    const auto t0 = Clock::now();
-    fn();
-    const double elapsed = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
-    if (i >= warmup) ms.push_back(elapsed);
-  }
-  std::sort(ms.begin(), ms.end());
-  const std::size_t n = ms.size();
-  return {n % 2 ? ms[n / 2] : 0.5 * (ms[n / 2 - 1] + ms[n / 2]), ms.front(), ms.back()};
-}
-
-std::string cpuName() {
-  std::ifstream in("/proc/cpuinfo");
-  for (std::string line; std::getline(in, line);) {
-    if (line.rfind("model name", 0) == 0) return line.substr(line.find(':') + 2);
-  }
-  return "desconocida";
-}
-
-// Lo que se mide: un backend, sus opciones de GPU y sus hilos. Da las columnas implementation,
-// options y threads del CSV.
-struct Variant {
-  std::string backend;
-  gpu::GpuOptions opts;
-  std::size_t threads = 1;
-
-  std::string implementation() const {
-    if (backend == "gpu") return opts.any() ? "opt" : "naive";
-    return backend == "cpu-mt" ? "mt" : "seq";
-  }
-  std::string options() const { return backend == "gpu" ? opts.describe() : "-"; }
-};
-
-class Csv {
- public:
-  Csv(const std::string& path, const Args& args) : args_(args) {
-    const gpu::DeviceInfo d = gpu::deviceInfo();
-    meta_ = "\"" + d.name + "\"," + d.driver + "," + d.runtime + ",\"" + cpuName() + "\"," +
-            std::to_string(std::thread::hardware_concurrency()) + "," + TINYLLM_GIT_COMMIT;
-    std::printf("GPU %s (driver %s, CUDA %s) | CPU %s | commit %s\n", d.name.c_str(),
-                d.driver.c_str(), d.runtime.c_str(), cpuName().c_str(), TINYLLM_GIT_COMMIT);
-    if (!path.empty()) {
-      out_.open(path);
-      out_ << "scenario,case,backend,implementation,options,model,median,min,max,unit,runs,"
-              "warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit\n";
-    }
-  }
-
-  void add(const std::string& scenario, const std::string& c, const Variant& v,
-           const std::string& model, Stats s, const std::string& unit, int runs, int warmup) {
-    std::printf("  %-3s %-34s %-8s %-6s median %10.3f %-17s (min %.3f, max %.3f)\n",
-                scenario.c_str(), c.c_str(), v.backend.c_str(), v.implementation().c_str(),
-                s.median, unit.c_str(), s.min, s.max);
-    std::fflush(stdout);
-    if (out_) {
-      out_ << scenario << ",\"" << c << "\"," << v.backend << ',' << v.implementation() << ",\""
-           << v.options() << "\"," << model << ',' << s.median << ',' << s.min << ',' << s.max
-           << ',' << unit << ',' << runs << ',' << warmup << ',' << v.threads << ',' << meta_
-           << '\n';
-      out_.flush();
-    }
-  }
-
- private:
-  const Args& args_;
-  std::string meta_;
-  std::ofstream out_;
-};
-
-std::unique_ptr<engine::Engine> makeEngine(const Variant& v, const engine::Weights& w,
-                                           std::size_t slots) {
-  if (v.backend == "cpu-seq") return std::make_unique<engine::CpuSeqEngine>(w, slots);
-  if (v.backend == "cpu-mt") return std::make_unique<engine::CpuMtEngine>(w, slots, v.threads);
-  if (v.backend == "gpu") return std::make_unique<gpu::GpuEngine>(w, slots, v.opts);
-  throw std::invalid_argument("backend desconocido: " + v.backend);
-}
-
-std::vector<std::int32_t> randomTokens(std::size_t n, std::int32_t vocab, unsigned seed) {
-  std::mt19937 gen(seed);
-  std::uniform_int_distribution<std::int32_t> dist(0, vocab - 1);
-  std::vector<std::int32_t> t(n);
-  for (auto& x : t) x = dist(gen);
-  return t;
-}
-
-const sampling::SamplingParams kTopP{false, 1.0f, 0, 0.9f};
-
-void sampleRows(const std::vector<float>& logits, std::size_t rows, std::size_t vocab,
-                std::uint64_t step) {
-  volatile std::int32_t sink = 0;
-  for (std::size_t b = 0; b < rows; ++b) {
-    sink =
-        sampling::sample(logits.data() + b * vocab, vocab, kTopP, sampling::uniform01(0, b, step));
-  }
-  (void)sink;
-}
 
 // S1 y S2: el paso de decode en la posición context − 1, con sampling de cada fila.
 void decodeScenario(const char* name, engine::Engine& e, std::size_t batch, std::size_t context,
@@ -341,7 +225,7 @@ int main(int argc, char** argv) {
     }
   }
   try {
-    Csv csv(args.csv, args);
+    Csv csv(args.csv);
     const bool needs_models = args.only.count("S1") || args.only.count("S2") ||
                               args.only.count("S3") || args.only.count("S7");
     if (needs_models && args.models.empty()) throw std::invalid_argument("falta --models");
