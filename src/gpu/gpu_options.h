@@ -13,6 +13,7 @@
 //   "gemv,gemv_rows=16"                     -> GEMV por warp para lineales de hasta 16 filas
 //   "warp_reductions"                       -> layer norm y softmax con un warp por fila
 //   "fused_attention,attn_br=16,attn_bc=64" -> atención fusionada con softmax online (EXP-008)
+//   "fused_attention,attn_min_rows=1"       -> fusionada también en el decode (EXP-008 v1)
 // Se combinan separando con comas; el GEMV tiene prioridad sobre los tiles cuando aplica.
 
 #include <cstddef>
@@ -43,8 +44,17 @@ struct GpuOptions {
   bool fused_attention = false;
   int attn_br = 8;   // 8 o 16
   int attn_bc = 32;  // 32 o 64 (con head_dim > 64 se usa 32)
+  // Filas del grupo más grande de una llamada desde las que se usa la fusionada; con menos va la
+  // naive (con warp_reductions si está prendido). EXP-008 v1: en el decode (grupos de 1 fila) la
+  // fusionada usa 1 de las BR filas de cada tile y pierde 2,2×. Con 1 se usa siempre.
+  int attn_min_rows = 2;
 
   bool any() const { return gemm_tiles || gemv || warp_reductions || fused_attention; }
+
+  // Si una llamada cuyo grupo más grande tiene `rows` filas usa la atención fusionada.
+  bool fusedAttentionFor(std::size_t rows) const {
+    return fused_attention && rows >= static_cast<std::size_t>(attn_min_rows);
+  }
 
   // Tile que usa un lineal de n filas.
   int tileFor(std::size_t n) const {

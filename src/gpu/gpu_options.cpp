@@ -33,8 +33,8 @@ std::string GpuOptions::describe() const {
   if (gemv) add("gemv,gemv_rows=" + std::to_string(gemv_max_rows));
   if (warp_reductions) add("warp_reductions");
   if (fused_attention) {
-    add("fused_attention,attn_br=" + std::to_string(attn_br) +
-        ",attn_bc=" + std::to_string(attn_bc));
+    add("fused_attention,attn_br=" + std::to_string(attn_br) + ",attn_bc=" +
+        std::to_string(attn_bc) + ",attn_min_rows=" + std::to_string(attn_min_rows));
   }
   return out;
 }
@@ -86,6 +86,10 @@ GpuOptions GpuOptions::parse(const std::string& spec) {
         throw std::invalid_argument("attn_bc debe ser 32 o 64: " + value);
       }
       attn_params = true;
+    } else if (key == "attn_min_rows" && eq != std::string::npos) {
+      o.attn_min_rows = parseInt(key, value);
+      if (o.attn_min_rows < 1) throw std::invalid_argument("attn_min_rows debe ser >= 1: " + value);
+      attn_params = true;
     } else {
       throw std::invalid_argument("opción de GPU desconocida: '" + item + "'");
     }
@@ -94,7 +98,7 @@ GpuOptions GpuOptions::parse(const std::string& spec) {
     throw std::invalid_argument("tile y min_rows solo valen junto con gemm_tiles: '" + spec + "'");
   }
   if (attn_params && !o.fused_attention) {
-    throw std::invalid_argument("attn_br y attn_bc solo valen junto con fused_attention: '" + spec +
+    throw std::invalid_argument("attn_br, attn_bc y attn_min_rows solo valen junto con fused_attention: '" + spec +
                                 "'");
   }
   if (gemv_params && !o.gemv) {

@@ -90,7 +90,11 @@ INSTANTIATE_TEST_SUITE_P(
                                       "gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=16,"
                                       "warp_reductions"),
                       std::make_tuple(0, "fused_attention"), std::make_tuple(5, "opt"),
-                      std::make_tuple(5, "fused_attention,attn_br=16,attn_bc=64")));
+                      std::make_tuple(5, "fused_attention,attn_br=16,attn_bc=64"),
+                      // v1: la fusionada también en el decode.
+                      std::make_tuple(5, "fused_attention,attn_min_rows=1"),
+                      // El prefill de 9 filas va por la fusionada y el de 2, por la naive.
+                      std::make_tuple(0, "warp_reductions,fused_attention,attn_min_rows=4")));
 
 TEST(GpuEngine, OpcionesInvalidasLanzan) {
   const Weights w = randomWeights(config(0), 1);
