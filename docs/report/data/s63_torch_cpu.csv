@@ -1,0 +1,6 @@
+scenario,case,mode,median,min,max,unit
+S1,"batch 1, context 32",eager,72.4309,11.4953,148.0321,ms/token
+S1,"batch 1, context 256",eager,15.0504,11.1570,18.1140,ms/token
+S5,"top-p 0.9, vocab 1024, batch 1",eager,0.2783,0.2181,4.3123,ms
+S5,"top-p 0.9, vocab 1024, batch 64",eager,47.6252,8.8855,60.0058,ms
+S7,"16 clients, prompt 64, 64 new tokens",eager,827.4799,292.3398,868.5219,tokens/s

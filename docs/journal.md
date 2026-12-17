@@ -312,3 +312,19 @@ enlazan.
   evita el Drive lleno de la cuenta original.
 - **Para que no se repita:** el notebook 04 comprueba que exista `export` antes del `mkdir` y se
   detiene con las instrucciones si no está.
+
+## 2026-12-16 — Scoreboard final: Colab escribió en Drive pero los archivos no se subieron
+
+- **Qué pasó:** la corrida del notebook 03 (commit `bd263eb`, cuenta `alexinho.ojeda`) terminó
+  bien y el `ls` final mostraba los 6 archivos en `results/bd263eb`, pero en Drive la carpeta
+  quedó vacía. Al ir a descargarlos, Colab ya había reiniciado la máquina y se perdieron.
+- **Cómo se encontró:** con el conector de Drive, la carpeta `bd263eb` existe (creada a las 19:54)
+  y no tiene ningún archivo una hora después. Las corridas anteriores, de otra cuenta, sí los
+  tienen. El montaje de Drive en Colab escribe primero en el disco de la máquina y sube después:
+  una carpeta no ocupa espacio, cada archivo cuenta contra la cuenta que lo crea.
+- **Causa confirmada:** en la corrida siguiente, la comprobación nueva del notebook leyó 0 MiB
+  libres en el Drive de esa cuenta (`shutil.disk_usage("/content/drive")`).
+- **Arreglo:** liberar espacio en esa cuenta y volver a correr el notebook 03.
+- **Para que no se repita:** el notebook 03 escribe los resultados en `/content/results`,
+  comprueba al montar que el Drive tenga más de 100 MiB libres, y al final copia a Drive, espera
+  la subida con `drive.flush_and_unmount()` y descarga un zip al navegador.
