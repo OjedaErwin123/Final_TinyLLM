@@ -1,0 +1,450 @@
+[3216] bench_engine@127.0.0.1
+  void tiled::<unnamed>::linearTiledKernel<32>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (96, 16, 1)x(32, 32, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         5.00
+    SM Frequency                    Mhz       585.00
+    Elapsed Cycles                cycle    4,815,744
+    Memory Throughput                 %        72.10
+    DRAM Throughput                   %        12.14
+    Duration                         ms         8.23
+    L1/TEX Cache Throughput           %        85.49
+    L2 Cache Throughput               %         5.68
+    SM Active Cycles              cycle 4,741,620.55
+    Compute (SM) Throughput           %        72.10
+    ----------------------- ----------- ------------
+
+    INF   Compute and Memory are well-balanced: To reduce runtime, both computation and memory traffic must be reduced. 
+          Check both the Compute Workload Analysis and Memory Workload Analysis sections.                               
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                 1,024
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                  1,536
+    Registers Per Thread             register/thread              44
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block            8.32
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread       1,572,864
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                               38.40
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            1
+    Block Limit Shared Mem                block            3
+    Block Limit Warps                     block            1
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        99.99
+    Achieved Active Warps Per SM           warp        32.00
+    ------------------------------- ----------- ------------
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle 4,993,472.50
+    Total DRAM Elapsed Cycles        cycle  329,031,680
+    Average L1 Active Cycles         cycle 4,741,620.55
+    Total L1 Elapsed Cycles          cycle  192,508,552
+    Average L2 Active Cycles         cycle 2,535,852.31
+    Total L2 Elapsed Cycles          cycle  225,228,480
+    Average SM Active Cycles         cycle 4,741,620.55
+    Total SM Elapsed Cycles          cycle  192,508,552
+    Average SMSP Active Cycles       cycle 4,744,895.46
+    Total SMSP Elapsed Cycles        cycle  770,034,208
+    -------------------------- ----------- ------------
+
+  void fused::<unnamed>::flashKernel<16, 32, 64>(const float *, const naive::RowInfo *, const fused::TileInfo *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long, float, const float *, const float *, float *) (32, 16, 1)x(64, 1, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         4.95
+    SM Frequency                    Mhz       584.99
+    Elapsed Cycles                cycle    2,235,730
+    Memory Throughput                 %        31.01
+    DRAM Throughput                   %         1.06
+    Duration                         ms         3.82
+    L1/TEX Cache Throughput           %        36.44
+    L2 Cache Throughput               %         3.58
+    SM Active Cycles              cycle 1,964,031.62
+    Compute (SM) Throughput           %        31.01
+    ----------------------- ----------- ------------
+
+    OPT   This workload exhibits low compute throughput and memory bandwidth utilization relative to the peak           
+          performance of this device. Achieved compute throughput and/or memory bandwidth below 60.0% of peak           
+          typically indicate latency issues. Look at Scheduler Statistics and Warp State Statistics for potential       
+          reasons.                                                                                                      
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                    64
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    512
+    Registers Per Thread             register/thread              59
+    Shared Memory Configuration Size           Kbyte           65.54
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block           22.78
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread          32,768
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                6.40
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block           16
+    Block Limit Shared Mem                block            2
+    Block Limit Warps                     block           16
+    Theoretical Active Warps per SM        warp            4
+    Theoretical Occupancy                     %        12.50
+    Achieved Occupancy                        %        12.04
+    Achieved Active Warps Per SM           warp         3.85
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 87.5%                                                                                     
+          The 1.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the       
+          hardware maximum of 8. This kernel's theoretical occupancy (12.5%) is limited by the required amount of       
+          shared memory.                                                                                                
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle      199,672
+    Total DRAM Elapsed Cycles        cycle  151,367,680
+    Average L1 Active Cycles         cycle 1,964,031.62
+    Total L1 Elapsed Cycles          cycle   88,128,280
+    Average L2 Active Cycles         cycle   883,199.53
+    Total L2 Elapsed Cycles          cycle  104,563,264
+    Average SM Active Cycles         cycle 1,964,031.62
+    Total SM Elapsed Cycles          cycle   88,128,280
+    Average SMSP Active Cycles       cycle 1,639,803.53
+    Total SMSP Elapsed Cycles        cycle  352,513,120
+    -------------------------- ----------- ------------
+
+    OPT   Est. Speedup: 10.8%                                                                                           
+          One or more SMs have a much higher number of active cycles than the average number of active cycles.          
+          Additionally, other SMs have a much lower number of active cycles than the average number of active cycles.   
+          Maximum instance value is 12.12% above the average, while the minimum instance value is 11.24% below the      
+          average.                                                                                                      
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Speedup: 18.59%                                                                                          
+          One or more SMSPs have a much lower number of active cycles than the average number of active cycles. Maximum 
+          instance value is 24.98% above the average, while the minimum instance value is 42.70% below the average.     
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Speedup: 10.8%                                                                                           
+          One or more L1 Slices have a much higher number of active cycles than the average number of active cycles.    
+          Additionally, other L1 Slices have a much lower number of active cycles than the average number of active     
+          cycles. Maximum instance value is 12.12% above the average, while the minimum instance value is 11.24% below  
+          the average.                                                                                                  
+
+  void tiled::<unnamed>::linearTiledKernel<32>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (32, 16, 1)x(32, 32, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         4.99
+    SM Frequency                    Mhz       585.00
+    Elapsed Cycles                cycle    1,610,408
+    Memory Throughput                 %        71.84
+    DRAM Throughput                   %         9.73
+    Duration                         ms         2.75
+    L1/TEX Cache Throughput           %        85.18
+    L2 Cache Throughput               %         5.67
+    SM Active Cycles              cycle 1,577,181.93
+    Compute (SM) Throughput           %        71.84
+    ----------------------- ----------- ------------
+
+    INF   Compute and Memory are well-balanced: To reduce runtime, both computation and memory traffic must be reduced. 
+          Check both the Compute Workload Analysis and Memory Workload Analysis sections.                               
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                 1,024
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    512
+    Registers Per Thread             register/thread              44
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block            8.32
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread         524,288
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                               12.80
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            1
+    Block Limit Shared Mem                block            3
+    Block Limit Warps                     block            1
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %       100.10
+    Achieved Active Warps Per SM           warp        32.03
+    ------------------------------- ----------- ------------
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle 1,338,079.50
+    Total DRAM Elapsed Cycles        cycle  109,969,408
+    Average L1 Active Cycles         cycle 1,577,181.93
+    Total L1 Elapsed Cycles          cycle   64,400,792
+    Average L2 Active Cycles         cycle   915,977.34
+    Total L2 Elapsed Cycles          cycle   75,317,056
+    Average SM Active Cycles         cycle 1,577,181.93
+    Total SM Elapsed Cycles          cycle   64,400,792
+    Average SMSP Active Cycles       cycle 1,579,267.11
+    Total SMSP Elapsed Cycles        cycle  257,603,168
+    -------------------------- ----------- ------------
+
+  void tiled::<unnamed>::linearTiledKernel<32>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (128, 16, 1)x(32, 32, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         5.00
+    SM Frequency                    Mhz       585.00
+    Elapsed Cycles                cycle    6,416,607
+    Memory Throughput                 %        72.09
+    DRAM Throughput                   %        12.12
+    Duration                         ms        10.97
+    L1/TEX Cache Throughput           %        85.48
+    L2 Cache Throughput               %         5.68
+    SM Active Cycles              cycle 6,322,533.15
+    Compute (SM) Throughput           %        72.09
+    ----------------------- ----------- ------------
+
+    INF   Compute and Memory are well-balanced: To reduce runtime, both computation and memory traffic must be reduced. 
+          Check both the Compute Workload Analysis and Memory Workload Analysis sections.                               
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                 1,024
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                  2,048
+    Registers Per Thread             register/thread              44
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block            8.32
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread       2,097,152
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                               51.20
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            1
+    Block Limit Shared Mem                block            3
+    Block Limit Warps                     block            1
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        99.92
+    Achieved Active Warps Per SM           warp        31.98
+    ------------------------------- ----------- ------------
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- -------------
+    Metric Name                Metric Unit  Metric Value
+    -------------------------- ----------- -------------
+    Average DRAM Active Cycles       cycle     6,642,844
+    Total DRAM Elapsed Cycles        cycle   438,427,648
+    Average L1 Active Cycles         cycle  6,322,533.15
+    Total L1 Elapsed Cycles          cycle   256,711,936
+    Average L2 Active Cycles         cycle  3,342,613.47
+    Total L2 Elapsed Cycles          cycle   300,099,712
+    Average SM Active Cycles         cycle  6,322,533.15
+    Total SM Elapsed Cycles          cycle   256,711,936
+    Average SMSP Active Cycles       cycle  6,319,877.11
+    Total SMSP Elapsed Cycles        cycle 1,026,847,744
+    -------------------------- ----------- -------------
+
+  void tiled::<unnamed>::linearTiledKernel<32>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (32, 16, 1)x(32, 32, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         5.00
+    SM Frequency                    Mhz       585.00
+    Elapsed Cycles                cycle    6,393,932
+    Memory Throughput                 %        72.20
+    DRAM Throughput                   %         9.95
+    Duration                         ms        10.93
+    L1/TEX Cache Throughput           %        85.63
+    L2 Cache Throughput               %         5.64
+    SM Active Cycles              cycle 6,278,642.62
+    Compute (SM) Throughput           %        72.20
+    ----------------------- ----------- ------------
+
+    INF   Compute and Memory are well-balanced: To reduce runtime, both computation and memory traffic must be reduced. 
+          Check both the Compute Workload Analysis and Memory Workload Analysis sections.                               
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                 1,024
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    512
+    Registers Per Thread             register/thread              44
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block            8.32
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread         524,288
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                               12.80
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            1
+    Block Limit Shared Mem                block            3
+    Block Limit Warps                     block            1
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %       100.07
+    Achieved Active Warps Per SM           warp        32.02
+    ------------------------------- ----------- ------------
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- -------------
+    Metric Name                Metric Unit  Metric Value
+    -------------------------- ----------- -------------
+    Average DRAM Active Cycles       cycle     5,435,105
+    Total DRAM Elapsed Cycles        cycle   436,826,112
+    Average L1 Active Cycles         cycle  6,278,642.62
+    Total L1 Elapsed Cycles          cycle   255,776,880
+    Average L2 Active Cycles         cycle  3,603,168.75
+    Total L2 Elapsed Cycles          cycle   299,038,976
+    Average SM Active Cycles         cycle  6,278,642.62
+    Total SM Elapsed Cycles          cycle   255,776,880
+    Average SMSP Active Cycles       cycle  6,280,447.51
+    Total SMSP Elapsed Cycles        cycle 1,023,107,520
+    -------------------------- ----------- -------------
+
+  void tiled::<unnamed>::linearTiledKernel<32>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (96, 16, 1)x(32, 32, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         5.00
+    SM Frequency                    Mhz       585.00
+    Elapsed Cycles                cycle    4,800,159
+    Memory Throughput                 %        72.08
+    DRAM Throughput                   %        12.19
+    Duration                         ms         8.21
+    L1/TEX Cache Throughput           %        85.46
+    L2 Cache Throughput               %         5.70
+    SM Active Cycles              cycle 4,729,977.53
+    Compute (SM) Throughput           %        72.08
+    ----------------------- ----------- ------------
+
+    INF   Compute and Memory are well-balanced: To reduce runtime, both computation and memory traffic must be reduced. 
+          Check both the Compute Workload Analysis and Memory Workload Analysis sections.                               
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                 1,024
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                  1,536
+    Registers Per Thread             register/thread              44
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block            8.32
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread       1,572,864
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                               38.40
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            1
+    Block Limit Shared Mem                block            3
+    Block Limit Warps                     block            1
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        99.91
+    Achieved Active Warps Per SM           warp        31.97
+    ------------------------------- ----------- ------------
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle    4,998,399
+    Total DRAM Elapsed Cycles        cycle  327,979,008
+    Average L1 Active Cycles         cycle 4,729,977.53
+    Total L1 Elapsed Cycles          cycle  192,564,520
+    Average L2 Active Cycles         cycle 4,043,645.16
+    Total L2 Elapsed Cycles          cycle  224,499,424
+    Average SM Active Cycles         cycle 4,729,977.53
+    Total SM Elapsed Cycles          cycle  192,564,520
+    Average SMSP Active Cycles       cycle 4,724,253.17
+    Total SMSP Elapsed Cycles        cycle  770,258,080
+    -------------------------- ----------- ------------
+
