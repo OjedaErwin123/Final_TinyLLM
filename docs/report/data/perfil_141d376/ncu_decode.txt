@@ -1,0 +1,356 @@
+[3389] tinyllm_serve@127.0.0.1
+  void unnamed>::gemvKernel<1>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (256, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         4.67
+    SM Frequency                    Mhz       581.07
+    Elapsed Cycles                cycle        5,771
+    Memory Throughput                 %        44.29
+    DRAM Throughput                   %        44.29
+    Duration                         us         9.92
+    L1/TEX Cache Throughput           %        41.23
+    L2 Cache Throughput               %        13.45
+    SM Active Cycles              cycle     3,973.50
+    Compute (SM) Throughput           %        29.53
+    ----------------------- ----------- ------------
+
+    OPT   This kernel grid is too small to fill the available resources on this device, resulting in only 0.8 full      
+          waves across all SMs. Look at Launch Statistics for more details.                                             
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   128
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    256
+    Registers Per Thread             register/thread              26
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread          32,768
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.80
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block           16
+    Block Limit Shared Mem                block           16
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        78.46
+    Achieved Active Warps Per SM           warp        25.11
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 21.54%                                                                                    
+          The difference between calculated theoretical (100.0%) and measured achieved occupancy (78.5%) can be the     
+          result of warp scheduling overheads or workload imbalances during the kernel execution. Load imbalances can   
+          occur between warps within a block as well as across blocks of the same kernel. See the CUDA Best Practices   
+          Guide (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#occupancy) for more details on     
+          optimizing occupancy.                                                                                         
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle       20,520
+    Total DRAM Elapsed Cycles        cycle      370,688
+    Average L1 Active Cycles         cycle     3,973.50
+    Total L1 Elapsed Cycles          cycle      221,920
+    Average L2 Active Cycles         cycle     4,144.88
+    Total L2 Elapsed Cycles          cycle      270,464
+    Average SM Active Cycles         cycle     3,973.50
+    Total SM Elapsed Cycles          cycle      221,920
+    Average SMSP Active Cycles       cycle     3,977.41
+    Total SMSP Elapsed Cycles        cycle      887,680
+    -------------------------- ----------- ------------
+
+    OPT   Est. Speedup: 12.78%                                                                                          
+          One or more L2 Slices have a much higher number of active cycles than the average number of active cycles.    
+          Maximum instance value is 26.05% above the average, while the minimum instance value is 9.62% below the       
+          average.                                                                                                      
+
+  void unnamed>::gemvKernel<1>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (64, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         4.96
+    SM Frequency                    Mhz       582.70
+    Elapsed Cycles                cycle        6,683
+    Memory Throughput                 %        38.62
+    DRAM Throughput                   %        38.62
+    Duration                         us        11.46
+    L1/TEX Cache Throughput           %        20.93
+    L2 Cache Throughput               %        12.75
+    SM Active Cycles              cycle     4,893.43
+    Compute (SM) Throughput           %        15.88
+    ----------------------- ----------- ------------
+
+    OPT   This kernel grid is too small to fill the available resources on this device, resulting in only 0.2 full      
+          waves across all SMs. Look at Launch Statistics for more details.                                             
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   128
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                     64
+    Registers Per Thread             register/thread              26
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread           8,192
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.20
+    -------------------------------- --------------- ---------------
+
+    OPT   If you execute __syncthreads() to synchronize the threads of a block, it is recommended to have at least two  
+          blocks per multiprocessor (compared to the currently executed 1.6 blocks) This way, blocks that aren't        
+          waiting for __syncthreads() can keep the hardware busy.                                                       
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block           16
+    Block Limit Shared Mem                block           16
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        20.80
+    Achieved Active Warps Per SM           warp         6.66
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 79.2%                                                                                     
+          The difference between calculated theoretical (100.0%) and measured achieved occupancy (20.8%) can be the     
+          result of warp scheduling overheads or workload imbalances during the kernel execution. Load imbalances can   
+          occur between warps within a block as well as across blocks of the same kernel. See the CUDA Best Practices   
+          Guide (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#occupancy) for more details on     
+          optimizing occupancy.                                                                                         
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle       21,949
+    Total DRAM Elapsed Cycles        cycle      454,656
+    Average L1 Active Cycles         cycle     4,893.43
+    Total L1 Elapsed Cycles          cycle      257,904
+    Average L2 Active Cycles         cycle     5,753.56
+    Total L2 Elapsed Cycles          cycle      312,416
+    Average SM Active Cycles         cycle     4,893.43
+    Total SM Elapsed Cycles          cycle      257,904
+    Average SMSP Active Cycles       cycle     4,818.05
+    Total SMSP Elapsed Cycles        cycle    1,031,616
+    -------------------------- ----------- ------------
+
+    OPT   Est. Speedup: 6.49%                                                                                           
+          One or more SMs have a much higher number of active cycles than the average number of active cycles. Maximum  
+          instance value is 8.55% above the average, while the minimum instance value is 6.22% below the average.       
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Speedup: 6.744%                                                                                          
+          One or more SMSPs have a much higher number of active cycles than the average number of active cycles.        
+          Additionally, other SMSPs have a much lower number of active cycles than the average number of active         
+          cycles. Maximum instance value is 9.02% above the average, while the minimum instance value is 8.82% below    
+          the average.                                                                                                  
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Speedup: 6.49%                                                                                           
+          One or more L1 Slices have a much higher number of active cycles than the average number of active cycles.    
+          Maximum instance value is 8.55% above the average, while the minimum instance value is 6.22% below the        
+          average.                                                                                                      
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Speedup: 10.49%                                                                                          
+          One or more L2 Slices have a much higher number of active cycles than the average number of active cycles.    
+          Maximum instance value is 17.81% above the average, while the minimum instance value is 10.82% below the      
+          average.                                                                                                      
+
+  void unnamed>::gemvKernel<1>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (192, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         4.82
+    SM Frequency                    Mhz       579.01
+    Elapsed Cycles                cycle        4,973
+    Memory Throughput                 %        37.06
+    DRAM Throughput                   %        37.06
+    Duration                         us         8.58
+    L1/TEX Cache Throughput           %        35.18
+    L2 Cache Throughput               %        12.04
+    SM Active Cycles              cycle     3,493.35
+    Compute (SM) Throughput           %        25.58
+    ----------------------- ----------- ------------
+
+    OPT   This kernel grid is too small to fill the available resources on this device, resulting in only 0.6 full      
+          waves across all SMs. Look at Launch Statistics for more details.                                             
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   128
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    192
+    Registers Per Thread             register/thread              26
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread          24,576
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.60
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block           16
+    Block Limit Shared Mem                block           16
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        55.98
+    Achieved Active Warps Per SM           warp        17.91
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 44.02%                                                                                    
+          The difference between calculated theoretical (100.0%) and measured achieved occupancy (56.0%) can be the     
+          result of warp scheduling overheads or workload imbalances during the kernel execution. Load imbalances can   
+          occur between warps within a block as well as across blocks of the same kernel. See the CUDA Best Practices   
+          Guide (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#occupancy) for more details on     
+          optimizing occupancy.                                                                                         
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle       15,322
+    Total DRAM Elapsed Cycles        cycle      330,752
+    Average L1 Active Cycles         cycle     3,493.35
+    Total L1 Elapsed Cycles          cycle      192,160
+    Average L2 Active Cycles         cycle     3,205.94
+    Total L2 Elapsed Cycles          cycle      232,928
+    Average SM Active Cycles         cycle     3,493.35
+    Total SM Elapsed Cycles          cycle      192,160
+    Average SMSP Active Cycles       cycle     3,375.04
+    Total SMSP Elapsed Cycles        cycle      768,640
+    -------------------------- ----------- ------------
+
+    OPT   Est. Speedup: 10.29%                                                                                          
+          One or more L2 Slices have a much higher number of active cycles than the average number of active cycles.    
+          Maximum instance value is 23.36% above the average, while the minimum instance value is 14.35% below the      
+          average.                                                                                                      
+
+  void unnamed>::gemvKernel<1>(const float *, const float *, const float *, unsigned long, unsigned long, unsigned long, float *) (64, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         4.89
+    SM Frequency                    Mhz       576.45
+    Elapsed Cycles                cycle        3,823
+    Memory Throughput                 %        16.96
+    DRAM Throughput                   %        16.96
+    Duration                         us         6.62
+    L1/TEX Cache Throughput           %        17.13
+    L2 Cache Throughput               %         6.24
+    SM Active Cycles              cycle     2,390.60
+    Compute (SM) Throughput           %        10.93
+    ----------------------- ----------- ------------
+
+    OPT   This kernel grid is too small to fill the available resources on this device, resulting in only 0.2 full      
+          waves across all SMs. Look at Launch Statistics for more details.                                             
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   128
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                     64
+    Registers Per Thread             register/thread              26
+    Shared Memory Configuration Size           Kbyte           32.77
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM              40
+    Stack Size                                                 1,024
+    Threads                                   thread           8,192
+    # TPCs                                                        20
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.20
+    -------------------------------- --------------- ---------------
+
+    OPT   If you execute __syncthreads() to synchronize the threads of a block, it is recommended to have at least two  
+          blocks per multiprocessor (compared to the currently executed 1.6 blocks) This way, blocks that aren't        
+          waiting for __syncthreads() can keep the hardware busy.                                                       
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block           16
+    Block Limit Shared Mem                block           16
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %          100
+    Achieved Occupancy                        %        20.24
+    Achieved Active Warps Per SM           warp         6.48
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 79.76%                                                                                    
+          The difference between calculated theoretical (100.0%) and measured achieved occupancy (20.2%) can be the     
+          result of warp scheduling overheads or workload imbalances during the kernel execution. Load imbalances can   
+          occur between warps within a block as well as across blocks of the same kernel. See the CUDA Best Practices   
+          Guide (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#occupancy) for more details on     
+          optimizing occupancy.                                                                                         
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle     5,491.50
+    Total DRAM Elapsed Cycles        cycle      259,072
+    Average L1 Active Cycles         cycle     2,390.60
+    Total L1 Elapsed Cycles          cycle      149,920
+    Average L2 Active Cycles         cycle     1,637.97
+    Total L2 Elapsed Cycles          cycle      178,880
+    Average SM Active Cycles         cycle     2,390.60
+    Total SM Elapsed Cycles          cycle      149,920
+    Average SMSP Active Cycles       cycle     2,335.97
+    Total SMSP Elapsed Cycles        cycle      599,680
+    -------------------------- ----------- ------------
+
+    OPT   Est. Speedup: 11.12%                                                                                          
+          One or more L2 Slices have a much higher number of active cycles than the average number of active cycles.    
+          Maximum instance value is 37.96% above the average, while the minimum instance value is 21.73% below the      
+          average.                                                                                                      
+
