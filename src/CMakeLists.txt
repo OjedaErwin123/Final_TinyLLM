@@ -32,10 +32,11 @@ target_link_libraries(tinyllm_generation PUBLIC tinyllm_engine tinyllm_sampling
 
 find_package(Threads REQUIRED)
 add_library(tinyllm_server STATIC
-  server/server.cpp)
+  server/server.cpp
+  server/workload.cpp)
 target_include_directories(tinyllm_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_server PUBLIC tinyllm_generation tinyllm_tokenizer Threads::Threads
-                      PRIVATE tinyllm_warnings)
+                      PRIVATE tinyllm_trace tinyllm_warnings)
 
 # Capa sobre cuda_compat.h (ADR-0007): solo headers. Con nvcc agrega NVTX.
 add_library(tinyllm_gpu_runtime INTERFACE)
