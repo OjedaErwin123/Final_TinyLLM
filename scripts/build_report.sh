@@ -24,7 +24,17 @@ cat > "$work/header.tex" <<'TEX'
 \setlength{\emergencystretch}{3em}
 \usepackage{etoolbox}
 \AtBeginEnvironment{longtable}{\small}
+% Portada: el logo de la UCB centrado encima del título, y la portada sola en su página.
+\usepackage{titling}
+\pretitle{\begin{center}\vspace*{1.5cm}\includegraphics[width=4cm]{fig/logo_ucb.png}\par\vspace{1.5cm}\LARGE\bfseries}
+\posttitle{\par\end{center}\vspace{0.5cm}}
+\postdate{\par\end{center}\clearpage}
+% Cada sección principal (y cada anexo) empieza en una página nueva; el índice queda solo.
+\let\oldsection\section
+\renewcommand{\section}{\clearpage\oldsection}
 TEX
+# Las imágenes de los \includegraphics escritos a mano se buscan desde docs/report.
+echo "\\graphicspath{{$PWD/docs/report/}}" >> "$work/header.tex"
 
 pandoc "$work/informe.md" -o "$out" \
   --from markdown+pipe_tables+implicit_figures \

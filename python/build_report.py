@@ -140,7 +140,9 @@ def build():
     parts = [body, "\n\\clearpage\n\\appendix\n"]
     for title, files in APPENDICES:
         parts.append(f"\n# {title}\n")
-        parts.extend("\n" + appendix(f) + "\n" for f in files)
+        # Cada experimento del log empieza en una página nueva.
+        brk = "\n\\clearpage\n" if title.startswith("Log de experimentos") else "\n"
+        parts.extend((brk if i else "\n") + appendix(f) + "\n" for i, f in enumerate(files))
     return METADATA + keep_numbers(plain_fences(table_widths("\n".join(parts))))
 
 
