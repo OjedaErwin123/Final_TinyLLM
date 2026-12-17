@@ -37,6 +37,7 @@ target_compile_definitions(test_sampler PRIVATE TINYLLM_TEST_DATA_DIR="${CMAKE_C
 tinyllm_add_test(test_generate generation/test_generate.cpp LIBS tinyllm_generation)
 tinyllm_add_test(test_server server/test_server.cpp LIBS tinyllm_server TIMEOUT 60)
 target_compile_definitions(test_server PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
+tinyllm_add_test(test_workload server/test_workload.cpp LIBS tinyllm_server)
 tinyllm_add_test(test_server_concurrency server/test_server_concurrency.cpp LIBS tinyllm_server
                  TIMEOUT 120)
 

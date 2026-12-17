@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "common/trace.h"
 #include "tokenizer/bpe_count.h"
 #include "tokenizer/pretokenize.h"
 
@@ -25,6 +26,7 @@ Tokenizer Tokenizer::load(const std::string& path) {
 }
 
 std::vector<std::uint16_t> Tokenizer::encode(std::string_view text) const {
+  trace::Range range("tokenize");  // §6.6: rango NVTX (no hace nada sin CUDA)
   std::vector<std::uint16_t> out;
   out.reserve(text.size() / 2);
   for (std::string_view chunk : splitChunks(text)) encodeChunk(chunk, out);

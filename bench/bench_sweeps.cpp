@@ -44,12 +44,14 @@
 #include "engine/kv_cache.h"
 #include "gpu/bpe_gpu.h"
 #include "server/server.h"
+#include "server/workload.h"
 #include "tokenizer/bpe_train.h"
 #include "tokenizer/tokenizer.h"
 
 namespace {
 
 using namespace tinyllm;
+using server::percentile;
 using namespace tinyllm::bench;
 
 struct Args {
@@ -280,14 +282,6 @@ void tokenizerSweep(const Args& a, Csv& csv) {
     std::printf("  %zu tokens, %.1f MB/s\n", tokens,
                 static_cast<double>(text.size()) / 1e3 / enc.stats.median);
   }
-}
-
-double percentile(std::vector<double> v, double p) {
-  std::sort(v.begin(), v.end());
-  const double pos = p * static_cast<double>(v.size() - 1);
-  const std::size_t lo = static_cast<std::size_t>(pos);
-  const std::size_t hi = std::min(lo + 1, v.size() - 1);
-  return v[lo] + (pos - static_cast<double>(lo)) * (v[hi] - v[lo]);
 }
 
 Stats acrossRuns(std::vector<double> v) {

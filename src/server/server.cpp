@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "common/trace.h"
 #include "sampling/rng.h"
 
 namespace tinyllm::server {
@@ -89,8 +90,13 @@ void Server::admit(std::unique_ptr<Pending> request) {
     // El prefill ya da los logits de la última posición: el primer token sale aquí.
     const std::vector<float> logits = engine_.prefill(s.slot, s.request->prompt);
     const Options& o = s.request->options;
-    push(s, sampling::sample(logits.data(), logits.size(), o.params,
-                             sampling::uniform01(o.seed, s.request->id, 0)));
+    std::int32_t token = 0;
+    {
+      trace::Range range("sample");
+      token = sampling::sample(logits.data(), logits.size(), o.params,
+                               sampling::uniform01(o.seed, s.request->id, 0));
+    }
+    push(s, token);
     s.first_token = Clock::now();
   } catch (...) {
     fail(s, std::current_exception());
@@ -113,6 +119,7 @@ void Server::decodeStep() {
   try {
     const std::vector<float> logits = engine_.decode(slots, tokens);
     const std::size_t vocab = static_cast<std::size_t>(config_.vocab_size);
+    trace::Range range("sample");  // las filas del batch, una tras otra en la CPU
     for (std::size_t b = 0; b < active_.size(); ++b) {
       Sequence& s = active_[b];
       const Options& o = s.request->options;
