@@ -1,7 +1,7 @@
 """Reparto del tiempo de la GPU dentro de un rango NVTX, desde un perfil de nsys (§6.6, #38).
 
   nsys export --type sqlite -o perfil perfil.nsys-rep
-  python nsys_breakdown.py perfil.sqlite --range batch [--top 10] [--md salida.md]
+  python nsys_breakdown.py perfil.sqlite --range decode [--within batch] [--top 10] [--md salida.md]
 
 La ventana es la unión de todas las apariciones del rango pedido (por ejemplo, los 16 rangos
 "request" de un batch, que se solapan, cuentan una sola vez). Dentro de la ventana, sobre la línea
@@ -122,18 +122,28 @@ def nested_ranges(windows, ranges, exclude):
     return dict(per)
 
 
-def report(path, range_name, top):
+def inside(windows, outer):
+    """Las ventanas que caen enteras dentro de alguna de `outer`."""
+    return [(s, e) for s, e in windows if any(os_ <= s and e <= oe for os_, oe in outer)]
+
+
+def report(path, range_name, top, within=None):
     conn = sqlite3.connect(path)
     ranges = read_ranges(conn)
     windows = [(s, e) for n, s, e in ranges if n == range_name]
+    if within:
+        windows = inside(windows, [(s, e) for n, s, e in ranges if n == within])
     if not windows:
         names = sorted({n for n, _, _ in ranges})
-        raise SystemExit(f"{path}: no hay rangos '{range_name}'; hay: {', '.join(names) or 'ninguno'}")
+        where = f" dentro de '{within}'" if within else ""
+        raise SystemExit(f"{path}: no hay rangos '{range_name}'{where}; hay: "
+                         f"{', '.join(names) or 'ninguno'}")
     kernels = read_kernels(conn)
     b = breakdown(windows, kernels, read_copies(conn))
     ms = lambda ns: ns / 1e6  # noqa: E731
     pct = lambda ns: 100.0 * ns / b["window"] if b["window"] else 0.0  # noqa: E731
-    lines = [f"### `{path.split('/')[-1]}` — rango `{range_name}` "
+    where = f" dentro de `{within}`" if within else ""
+    lines = [f"### `{path.split('/')[-1]}` — rango `{range_name}`{where} "
              f"({len(windows)} apariciones, {ms(b['window']):.2f} ms)", "",
              "| GPU | ms | % de la ventana |", "|---|---:|---:|"]
     for label, key in (("kernels", "kernels"), ("copias (sin kernel)", "copies"),
@@ -161,10 +171,12 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("sqlite", nargs="+", help="perfiles exportados con nsys export --type sqlite")
     p.add_argument("--range", required=True, help="nombre del rango NVTX que define la ventana")
+    p.add_argument("--within", help="solo las apariciones que caen dentro de este otro rango "
+                                    "(por ejemplo, los decode del batch y no los del calentamiento)")
     p.add_argument("--top", type=int, default=10, help="cuántos kernels listar")
     p.add_argument("--md", help="además, escribir el resultado en este archivo")
     args = p.parse_args(argv)
-    text = "\n".join(report(path, args.range, args.top) for path in args.sqlite)
+    text = "\n".join(report(path, args.range, args.top, args.within) for path in args.sqlite)
     print(text)
     if args.md:
         with open(args.md, "w", encoding="utf-8") as f:

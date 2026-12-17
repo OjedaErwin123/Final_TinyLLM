@@ -107,6 +107,21 @@ class Report(unittest.TestCase):
         self.assertIn("| `gemm` | 1 |", text)  # el gemm del warmup no entra
         self.assertLess(text.index("`gemm`"), text.index("`gemv`"))  # ordenados por tiempo
 
+    def test_within_deja_solo_las_apariciones_dentro_del_otro_rango(self):
+        # Un decode del calentamiento (fuera de batch) y dos del batch.
+        make_db(self.path,
+                ranges=[("warmup", 0, 100), ("decode", 10, 60), ("batch", 200, 400),
+                        ("decode", 210, 260), ("decode", 300, 350)],
+                kernels=[(10, 60, "gemv"), (210, 260, "gemm"), (300, 325, "gemm")])
+        todos = nb.report(self.path, "decode", top=5)
+        self.assertIn("3 apariciones", todos)
+        solo = nb.report(self.path, "decode", top=5, within="batch")
+        self.assertIn("rango `decode` dentro de `batch` (2 apariciones", solo)
+        self.assertIn("| kernels | 0.00 | 75.0 |", solo)  # 75 ns de 100
+        self.assertNotIn("gemv", solo)
+        with self.assertRaises(SystemExit):
+            nb.report(self.path, "decode", top=5, within="request")
+
     def test_nombres_por_textid(self):
         make_db(self.path, ranges=[("request", 0, 10)], kernels=[(0, 5, "k")], text_ids=True)
         self.assertIn("| kernels | 0.00 | 50.0 |", nb.report(self.path, "request", top=5))
