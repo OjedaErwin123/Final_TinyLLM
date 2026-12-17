@@ -213,6 +213,12 @@ convolución). Es lineal en los slots.
 
 En el modelo de escala, la memoria del caché, y no el cómputo, es lo que limita el batch.
 
+**Después: el sampling en la GPU (EXP-009).** El "sampling en CPU" de la lista de arriba era lo
+que estancaba la curva entre 16 y 64: su costo crece lineal con las filas (~75 µs cada una). Con
+`GpuBatchSampler`, en otra sesión y con los dos samplers medidos juntos, 64 slots pasan de 5 923 a
+**15 628 tokens/s (2,64×)** y 16 slots de 5 630 a 9 895. Datos en
+`../experiments/data/exp009_v1_sweeps.csv`.
+
 ### Concurrencia (servidor de 16 slots, 4 requests por cliente)
 
 | Clientes | GPU: tok/s | GPU: latencia p50 / p95 | GPU: primer token p50 / p95 | cpu-seq: tok/s | cpu-seq: latencia p50 |

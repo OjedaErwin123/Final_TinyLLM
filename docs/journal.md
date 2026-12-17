@@ -339,3 +339,14 @@ enlazan.
 - **Arreglo:** `nsys_breakdown.py --within batch` deja solo las apariciones que caen enteras
   dentro de otro rango; el notebook 06 lo usa para los `decode`. Recalculado sobre los mismos
   `.sqlite`, sin volver a correr: los kernels del decode con batch 16 son el 82,7 % y no el 77,5 %.
+
+## 2026-12-17 — sweeps_table juntaba los dos samplers en una columna
+
+- **Qué pasó:** en la corrida de EXP-009, la tabla de `sweeps_table.py` mostraba una sola columna
+  `gpu (opt)` para batching y concurrencia, con los números del sampler en GPU. Los del sampler en
+  CPU no aparecían.
+- **Cómo se encontró:** el CSV tenía las dos filas de cada caso (una con `sampler=gpu` en
+  `options`) y la tabla, la mitad. `variant()` nombraba igual a toda variante `opt` de la GPU, así
+  que la segunda fila pisaba a la primera.
+- **Arreglo:** `sampler=gpu` en las opciones da otra columna, `gpu (opt, sampler gpu)`, con un
+  test. Los números de EXP-009 salen del CSV, que estaba completo; no hubo que volver a medir.

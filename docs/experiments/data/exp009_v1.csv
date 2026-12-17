@@ -1,0 +1,3 @@
+scenario,case,backend,implementation,options,model,median,min,max,unit,runs,warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit
+S7,"16 clients, prompt 64, 64 new tokens",gpu,opt,"gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions,fused_attention,attn_br=16,attn_bc=32,attn_min_rows=2",trained,5612.9,5005.76,5665.76,tokens/s,5,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,3366de2
+S7,"16 clients, prompt 64, 64 new tokens",gpu,opt,"gemm_tiles,tile=auto,min_rows=1,gemv,gemv_rows=4,warp_reductions,fused_attention,attn_br=16,attn_bc=32,attn_min_rows=2,sampler=gpu",trained,9377.73,9331.38,9614.45,tokens/s,5,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,3366de2

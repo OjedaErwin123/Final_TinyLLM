@@ -17,11 +17,13 @@ double millisecondsBetween(Clock::time_point from, Clock::time_point to) {
 
 }  // namespace
 
-Server::Server(engine::Engine& engine, const tokenizer::Tokenizer* tokenizer)
+Server::Server(engine::Engine& engine, const tokenizer::Tokenizer* tokenizer,
+               sampling::BatchSampler* sampler)
     : engine_(engine),
       tokenizer_(tokenizer),
       config_(engine.config()),
       max_batch_(engine.slots()),
+      sampler_(sampler != nullptr ? *sampler : cpu_sampler_),
       scheduler_([this] { schedulerLoop(); }) {}
 
 Server::~Server() {
@@ -93,8 +95,8 @@ void Server::admit(std::unique_ptr<Pending> request) {
     std::int32_t token = 0;
     {
       trace::Range range("sample");
-      token = sampling::sample(logits.data(), logits.size(), o.params,
-                               sampling::uniform01(o.seed, s.request->id, 0));
+      token = sampler_.sample(logits.data(), 1, logits.size(), {o.params},
+                              {sampling::uniform01(o.seed, s.request->id, 0)})[0];
     }
     push(s, token);
     s.first_token = Clock::now();
@@ -119,13 +121,17 @@ void Server::decodeStep() {
   try {
     const std::vector<float> logits = engine_.decode(slots, tokens);
     const std::size_t vocab = static_cast<std::size_t>(config_.vocab_size);
-    trace::Range range("sample");  // las filas del batch, una tras otra en la CPU
-    for (std::size_t b = 0; b < active_.size(); ++b) {
-      Sequence& s = active_[b];
+    trace::Range range("sample");
+    std::vector<sampling::SamplingParams> params;
+    std::vector<float> u;
+    for (const Sequence& s : active_) {
       const Options& o = s.request->options;
-      push(s, sampling::sample(logits.data() + b * vocab, vocab, o.params,
-                               sampling::uniform01(o.seed, s.request->id, s.generated.size())));
+      params.push_back(o.params);
+      u.push_back(sampling::uniform01(o.seed, s.request->id, s.generated.size()));
     }
+    const std::vector<std::int32_t> next =
+        sampler_.sample(logits.data(), active_.size(), vocab, params, u);
+    for (std::size_t b = 0; b < active_.size(); ++b) push(active_[b], next[b]);
   } catch (...) {
     // El paso es uno para todo el batch: si falla, fallan todos los que estaban en él.
     const std::exception_ptr error = std::current_exception();
