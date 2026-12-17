@@ -17,8 +17,9 @@ bool isSpace(char c) {
 }
 
 TEST(PromptsFromText, NoCortaPalabrasYRespetaElLargo) {
-  const std::string text = "En un lugar de la Mancha, de cuyo nombre no quiero acordarme, no ha "
-                           "mucho tiempo que vivía un hidalgo de los de lanza en astillero.";
+  const std::string text =
+      "En un lugar de la Mancha, de cuyo nombre no quiero acordarme, no ha "
+      "mucho tiempo que vivía un hidalgo de los de lanza en astillero.";
   const auto prompts = promptsFromText(text, 4, 20);
   ASSERT_EQ(prompts.size(), 4u);
   for (const std::string& p : prompts) {

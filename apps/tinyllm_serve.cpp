@@ -120,8 +120,8 @@ int main(int argc, char** argv) {
     const auto tok = tinyllm::tokenizer::Tokenizer::load(tokenizer);
     const std::vector<std::string> prompts =
         srv::promptsFromText(readFile(corpus), clients, prompt_chars);
-    auto engine = makeEngine(backend, tinyllm::engine::Weights::load(weights), clients, threads,
-                             gpu_opts);
+    auto engine =
+        makeEngine(backend, tinyllm::engine::Weights::load(weights), clients, threads, gpu_opts);
     srv::Server server(*engine, &tok);
 
     {
@@ -171,7 +171,8 @@ int main(int argc, char** argv) {
     const srv::LoadSummary s = srv::summarize(done, wall_ms);
     std::printf(
         "\n%zu requests en %.1f ms: %.1f tokens/s\n"
-        "cola p50 %.2f p95 %.2f ms | primer token p50 %.2f p95 %.2f ms | total p50 %.2f p95 %.2f ms\n",
+        "cola p50 %.2f p95 %.2f ms | primer token p50 %.2f p95 %.2f ms | "
+        "total p50 %.2f p95 %.2f ms\n",
         s.requests, s.wall_ms, s.tokens_per_s, s.queue_p50, s.queue_p95, s.first_token_p50,
         s.first_token_p95, s.total_p50, s.total_p95);
     for (std::size_t i = 0; i < show && i < done.size(); ++i) {
