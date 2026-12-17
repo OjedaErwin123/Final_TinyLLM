@@ -28,7 +28,7 @@ cat > "$work/header.tex" <<'TEX'
 \usepackage{titling}
 \pretitle{\begin{center}\vspace*{1.5cm}\includegraphics[width=4cm]{fig/logo_ucb.png}\par\vspace{1.5cm}\LARGE\bfseries}
 \posttitle{\par\end{center}\vspace{0.5cm}}
-\postdate{\par\end{center}\clearpage}
+\postdate{\par\end{center}\thispagestyle{empty}\clearpage}
 % Cada sección principal (y cada anexo) empieza en una página nueva; el índice queda solo.
 \let\oldsection\section
 \renewcommand{\section}{\clearpage\oldsection}
