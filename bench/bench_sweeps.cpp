@@ -16,6 +16,11 @@
 //                        encode del corpus completo con los merges de --tokenizer, en cpu-seq y
 //                        GPU. No hay CPU-mt del tokenizer (limitación del informe). Hugging Face
 //                        tokenizers, la referencia, lo mide python/hf_tokenizer_bench.py.
+//   threads      #34     el motor CPU-mt con 1, 2, 4 y 8 hilos (--thread-counts) contra cpu-seq:
+//                        prefill de 256 y un paso de decode con contexto 256 del modelo entrenado,
+//                        y prefill de 128 de scale_512x12. El caso dice los hilos ("…, 4
+//                        threads"), así cada cantidad es una fila. No entra en el --only por
+//                        defecto.
 //   concurrency  §6.2.6  tokens/s y latencia por request (p50 y p95 del total y del primer token)
 //                        con 1, 4 y 16 hilos cliente, cada uno con 4 requests seguidos, contra un
 //                        servidor de 16 slots. El costo de las métricas con atómicos o mutex lo
@@ -26,12 +31,12 @@
 // modelo de escala tarda minutos por corrida. Mediana de --runs después de --warmup; si una corrida
 // tarda más de 1 s, se hacen 3 después de 1 (la columna runs lo dice).
 //
-//   bench_sweeps --models DIR [--only prefill,decode,batching,tokenizer,concurrency]
+//   bench_sweeps --models DIR [--only prefill,decode,batching,tokenizer,concurrency,threads]
 //                [--backends cpu-seq,cpu-mt,gpu] [--threads 2] [--gpu-opts opt] [--samplers
 //                cpu,gpu]
 //                [--cpu-models trained,scale_512x12] [--cpu-max-tokens 512]
 //                [--corpus data/corpus.txt] [--tokenizer data/tokenizer.txt]
-//                [--runs 10] [--warmup 3] [--csv F]
+//                [--thread-counts 1,2,4,8] [--runs 10] [--warmup 3] [--csv F]
 
 #include <algorithm>
 #include <cstdint>
@@ -63,6 +68,7 @@ struct Args {
   std::size_t threads = 2;
   std::vector<gpu::GpuOptions> gpu_configs = {gpu::GpuOptions::parse("opt")};
   std::vector<std::string> samplers = {"cpu"};  // batching y concurrency con gpu (EXP-009)
+  std::vector<std::size_t> thread_counts = {1, 2, 4, 8};  // escenario threads (#34)
   std::set<std::string> cpu_models = {"trained", "scale_512x12"};
   std::size_t cpu_max_tokens = 512;
   int runs = 10, warmup = 3;
@@ -335,6 +341,40 @@ void concurrencySweep(const Args& a, Csv& csv) {
   }
 }
 
+// #34: cuánto acelera el pool de hilos. cpu-seq es la referencia; cpu-mt con 1 hilo mide lo que
+// cuesta el pool sin paralelismo, y más hilos que vCPU, la sobresuscripción.
+void threadsSweep(const Args& a, Csv& csv) {
+  struct Case {
+    const char* model;
+    std::size_t prefill;
+    std::size_t decode_context;  // 0: sin decode
+  };
+  for (const Case& c : {Case{"trained", 256, 256}, Case{"scale_512x12", 128, 0}}) {
+    const engine::Weights w = loadModel(a, c.model);
+    const std::size_t vocab = static_cast<std::size_t>(w.config().vocab_size);
+    std::vector<Variant> variants = {{"cpu-seq", {}, 1}};
+    for (const std::size_t t : a.thread_counts) variants.push_back({"cpu-mt", {}, t});
+    for (const Variant& v : variants) {
+      const std::string threads =
+          std::to_string(v.threads) + (v.threads == 1 ? " thread" : " threads");
+      std::printf("== threads %s %s %s\n", c.model, v.backend.c_str(), threads.c_str());
+      auto e = makeEngine(v, w, 1);
+      const auto prompt = randomTokens(c.prefill, w.config().vocab_size, 7);
+      const Measured p = measureAdaptive(a, [&] { e->prefill(0, prompt); });
+      csv.add("threads", "prefill " + std::to_string(c.prefill) + ", " + threads, v, c.model,
+              p.stats, "ms", p.runs, p.warmup);
+      if (c.decode_context == 0) continue;
+      e->prefill(0, randomTokens(c.decode_context - 1, w.config().vocab_size, 3));
+      std::uint64_t step = 0;
+      const Measured d = measureAdaptive(
+          a, [&] { sampleRows(e->decode({0}, {0}), 1, vocab, step++); },
+          [&] { e->rewind(0, c.decode_context - 1); });
+      csv.add("threads", "decode, context " + std::to_string(c.decode_context) + ", " + threads, v,
+              c.model, d.stats, "ms/token", d.runs, d.warmup);
+    }
+  }
+}
+
 std::set<std::string> splitSet(const std::string& s) {
   const auto v = split(s);
   return {v.begin(), v.end()};
@@ -367,6 +407,9 @@ int main(int argc, char** argv) {
         for (std::string spec; std::getline(ss, spec, ';');) {
           a.gpu_configs.push_back(gpu::GpuOptions::parse(spec));
         }
+      } else if (arg == "--thread-counts") {
+        a.thread_counts.clear();
+        for (const std::string& t : split(next())) a.thread_counts.push_back(std::stoul(t));
       } else if (arg == "--samplers") {
         a.samplers = split(next());
       } else if (arg == "--cpu-models") {
@@ -400,6 +443,7 @@ int main(int argc, char** argv) {
     if (a.only.count("batching")) batchingSweep(a, csv);
     if (a.only.count("tokenizer")) tokenizerSweep(a, csv);
     if (a.only.count("concurrency")) concurrencySweep(a, csv);
+    if (a.only.count("threads")) threadsSweep(a, csv);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;
