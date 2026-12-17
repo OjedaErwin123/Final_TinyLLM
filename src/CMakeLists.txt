@@ -20,7 +20,8 @@ find_package(Threads REQUIRED)
 target_link_libraries(tinyllm_engine PUBLIC Threads::Threads PRIVATE tinyllm_warnings)
 
 add_library(tinyllm_sampling STATIC
-  sampling/sampler.cpp)
+  sampling/sampler.cpp
+  sampling/batch_sampler.cpp)
 target_include_directories(tinyllm_sampling PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tinyllm_sampling PRIVATE tinyllm_warnings)
 
@@ -64,7 +65,8 @@ set(TINYLLM_GPU_SOURCES
   gpu/attention_fused.cu
   gpu/sampling_gpu.cu)
 tinyllm_cuda_sources(${TINYLLM_GPU_SOURCES})
-add_library(tinyllm_gpu STATIC ${TINYLLM_GPU_SOURCES} gpu/gpu_options.cpp)
+add_library(tinyllm_gpu STATIC ${TINYLLM_GPU_SOURCES} gpu/gpu_options.cpp
+            gpu/gpu_batch_sampler.cpp)
 target_link_libraries(tinyllm_gpu PUBLIC tinyllm_gpu_runtime tinyllm_engine tinyllm_tokenizer
                       tinyllm_sampling
                       PRIVATE tinyllm_warnings)

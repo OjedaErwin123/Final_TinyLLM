@@ -7,6 +7,8 @@ tinyllm_add_test(test_gemm_tiled gpu/test_gemm_tiled.cu LIBS tinyllm_gpu tinyllm
 tinyllm_add_test(test_warp_ops gpu/test_warp_ops.cu LIBS tinyllm_gpu tinyllm_engine)
 tinyllm_add_test(test_attention_fused gpu/test_attention_fused.cu LIBS tinyllm_gpu)
 tinyllm_add_test(test_sampling_gpu gpu/test_sampling_gpu.cpp LIBS tinyllm_gpu)
+tinyllm_add_test(test_gpu_batch_sampler gpu/test_gpu_batch_sampler.cpp LIBS tinyllm_gpu tinyllm_server
+                 TIMEOUT 300)
 tinyllm_add_test(test_gpu_options gpu/test_gpu_options.cpp LIBS tinyllm_gpu)
 tinyllm_add_test(test_bpe_gpu gpu/test_bpe_gpu.cu LIBS tinyllm_gpu tinyllm_tokenizer TIMEOUT 600)
 target_compile_definitions(test_bpe_gpu PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
@@ -34,6 +36,7 @@ tinyllm_add_test(test_cpu_mt_engine engine/test_cpu_mt_engine.cpp LIBS tinyllm_e
 tinyllm_add_test(test_thread_pool common/test_thread_pool.cpp LIBS tinyllm_engine TIMEOUT 120)
 tinyllm_add_test(test_sampler sampling/test_sampler.cpp LIBS tinyllm_sampling)
 target_compile_definitions(test_sampler PRIVATE TINYLLM_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+tinyllm_add_test(test_batch_sampler sampling/test_batch_sampler.cpp LIBS tinyllm_sampling)
 tinyllm_add_test(test_generate generation/test_generate.cpp LIBS tinyllm_generation)
 tinyllm_add_test(test_server server/test_server.cpp LIBS tinyllm_server TIMEOUT 60)
 target_compile_definitions(test_server PRIVATE TINYLLM_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
