@@ -1,0 +1,16 @@
+scenario,case,backend,implementation,options,model,median,min,max,unit,runs,warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit
+threads,"prefill 256, 1 thread",cpu-seq,seq,"-",trained,1510.28,1503.12,1515.44,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"decode, context 256, 1 thread",cpu-seq,seq,"-",trained,6.7843,6.43886,7.26276,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 256, 1 thread",cpu-mt,mt,"-",trained,1633.2,1506.95,1643.77,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"decode, context 256, 1 thread",cpu-mt,mt,"-",trained,6.8373,6.61163,7.46647,ms/token,10,3,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 256, 2 threads",cpu-mt,mt,"-",trained,842.513,824.212,1602.84,ms,10,3,2,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"decode, context 256, 2 threads",cpu-mt,mt,"-",trained,4.45506,4.18838,4.83523,ms/token,10,3,2,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 256, 4 threads",cpu-mt,mt,"-",trained,847.111,829.59,1595.94,ms,10,3,4,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"decode, context 256, 4 threads",cpu-mt,mt,"-",trained,7.90095,7.69446,8.67307,ms/token,10,3,4,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 256, 8 threads",cpu-mt,mt,"-",trained,857.437,840.632,1596.46,ms,10,3,8,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"decode, context 256, 8 threads",cpu-mt,mt,"-",trained,8.55072,7.27352,10.507,ms/token,10,3,8,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 128, 1 thread",cpu-seq,seq,"-",scale_512x12,6248.48,6243.75,6270.91,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 128, 1 thread",cpu-mt,mt,"-",scale_512x12,6138.03,6105.07,6312.71,ms,3,1,1,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 128, 2 threads",cpu-mt,mt,"-",scale_512x12,3280.51,3264.51,3773.02,ms,3,1,2,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 128, 4 threads",cpu-mt,mt,"-",scale_512x12,3320.59,3271.1,3339.11,ms,3,1,4,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f
+threads,"prefill 128, 8 threads",cpu-mt,mt,"-",scale_512x12,3344.58,3309.41,4064.26,ms,3,1,8,"Tesla T4",13.0,13.0,"Intel(R) Xeon(R) CPU @ 2.00GHz",2,df4c55f

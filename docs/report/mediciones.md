@@ -113,7 +113,61 @@ casos da entre 0,94× y 1,25×, con un rango min–max muy ancho. Algunos ejempl
 - `linear_fc1` con d_model 1 024 y 64 filas: 319 ms (rango 252–348) contra 347 ms.
 
 El código es el mismo en todos los tamaños. La hipótesis es que el segundo vCPU de la VM de Colab no
-siempre está disponible (es compartido). Se revisa con el barrido de hilos del #34.
+siempre está disponible (es compartido). **El barrido de hilos del #34 la apoya** (sección
+siguiente): con 2 hilos, el máximo de algunas corridas es el tiempo de 1 hilo.
+
+## #34 — Barrido de hilos del motor CPU-mt
+
+- **Commit:** `df4c55f` (PR #82).
+- **Sesión:** 2026-12-17, 05:02–05:04 UTC.
+- **Datos:** `data/s62_threads.csv`; topología en `data/s62_threads_lscpu.txt`.
+- **Corridas:** 10 después de 3; si la primera corrida pasa de 1 s, 3 después de 1.
+
+**La CPU de Colab:** `lscpu` dice 2 vCPU, `Thread(s) per core: 2`, `Core(s) per socket: 1`. Son
+**dos hyperthreads de un solo núcleo físico**: comparten las unidades de punto flotante, la L1 y la
+L2.
+
+| Caso | cpu-seq | 1 hilo | 2 hilos | 4 hilos | 8 hilos |
+|---|---:|---:|---:|---:|---:|
+| Prefill 256, entrenado (ms) | 1 510 | 1 633 | **843** (824–1 603) | 847 | 857 |
+| Decode, contexto 256, entrenado (ms/token) | 6,78 | 6,84 | **4,46** | 7,90 | 8,55 |
+| Prefill 128, `scale_512x12` (ms) | 6 248 | 6 138 | **3 281** | 3 321 | 3 345 |
+
+| Aceleración sobre cpu-seq | 2 hilos | 4 hilos | 8 hilos |
+|---|---:|---:|---:|
+| Prefill del entrenado | 1,79× | 1,78× | 1,76× |
+| Decode del entrenado | 1,52× | 0,86× | 0,79× |
+| Prefill de `scale_512x12` | 1,90× | 1,88× | 1,87× |
+
+### Lo que dicen los números
+
+- **Con 2 hyperthreads el prefill casi duplica (1,79× y 1,90×).** Yo esperaba que no: dos hilos en
+  el mismo núcleo comparten las unidades de FMA. Que casi dupliquen dice que un hilo solo no las
+  llena. El producto escalar de `cpu::linearColumns` suma en un solo acumulador
+  (`acc += x[k] * w[k]`), y sin `-ffast-math` el compilador no puede reordenar esas sumas ni
+  vectorizarlas: cada suma espera a la anterior (~4 ciclos de latencia) y el núcleo tiene lugar
+  para las de otro hilo. Lo que limita a cpu-seq es la latencia, no el cómputo; el hyperthreading
+  la tapa. **La hipótesis de que el hyperthreading explicaba la anomalía queda descartada.**
+- **El pool cuesta poco en el prefill y algo en el decode.** Con 1 hilo, cpu-mt hace lo mismo que
+  cpu-seq más el reparto: +8 % en el prefill del entrenado (con mucha variación entre corridas) y
+  +1 % en el decode.
+- **El decode no llega a 2× (1,52×).** Cada paso es una fila: cada `parallelFor` reparte poco
+  trabajo (un lineal de 256 × 256 son 65 536 FMA), y la sincronización al final de cada operación
+  pesa más que en el prefill.
+- **Con más hilos que vCPU, el decode empeora y el prefill no.** Con 4 y 8 hilos el decode es más
+  lento que cpu-seq (0,86× y 0,79×): en cada `parallelFor` hay hilos que esperan a que el sistema
+  operativo les dé un vCPU, y el paso termina con el último. En el prefill cada bloque es grande y
+  esa espera casi no se nota (1,76–1,88×).
+- **La anomalía de §6.2.1:** con 2 hilos, el prefill del entrenado tiene mediana 843 ms pero máximo
+  1 603 ms, el tiempo de 1 hilo; en `scale_512x12`, 3 281 con máximo 3 773. En algunas corridas el
+  segundo vCPU no estuvo disponible (lo usaba otro proceso de la VM o el hipervisor). Eso explica
+  los casos de §6.2.1 en que CPU-mt no aceleraba, y probablemente S1 del scoreboard, donde cpu-mt
+  (7,05 ms) quedó más lento que cpu-seq (6,74 ms). Es la explicación más consistente con los datos,
+  pero no la medí directamente (haría falta registrar el tiempo de CPU de cada hilo).
+
+**Conclusión:** el número de hilos correcto en Colab es 2, el de vCPU; más hilos solo empeoran el
+decode. La aceleración que se puede esperar es ~1,8× en el prefill y ~1,5× en el decode, y no está
+garantizada en cada corrida porque el segundo vCPU es compartido.
 
 ## 6.2.2–6.2.4 y 6.2.6 — Prefill, decode, batching y concurrencia
 
