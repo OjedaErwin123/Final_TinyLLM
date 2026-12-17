@@ -3,12 +3,13 @@
 //   tinyllm_serve --weights <weights.bin> --tokenizer <tokenizer.txt> --corpus <texto.txt>
 //                 [--clients 16] [--prompt-chars 200] [--max-new 64] [--warmup 1] [--show 1]
 //                 [--backend cpu|cpu-mt|gpu] [--threads T] [--gpu-opts OPCIONES] [--seed S]
-//                 [--sampler cpu|gpu]
+//                 [--sampler auto|cpu|gpu]
 //
 // Es el programa de las líneas de tiempo de nsys de §6.6 (1 request: --clients 1; un batch de 16:
 // --clients 16) y de la demo. Cada cliente toma un trozo distinto del corpus, lo manda como texto
 // (el tokenizer corre en su hilo) y espera el future. El motor tiene un slot por cliente.
-// --sampler gpu: el servidor sortea con gpu::GpuBatchSampler (EXP-009); por defecto, en la CPU.
+// --sampler: dónde sortea el servidor. auto (por defecto) usa gpu::GpuBatchSampler con el
+// backend gpu (EXP-009: S7 1,67×) y la CPU con los otros backends.
 //
 // Rangos NVTX (con un build de CUDA): "warmup" (requests de a uno antes de medir), "batch" (del
 // primer submit a la última respuesta) y "request" en cada hilo cliente (de submit a get), además
@@ -50,7 +51,7 @@ int usage() {
                "                     [--clients 16] [--prompt-chars 200] [--max-new 64]"
                " [--warmup 1] [--show 1]\n"
                "                     [--backend cpu|cpu-mt|gpu] [--threads T]"
-               " [--gpu-opts OPCIONES] [--seed S] [--sampler cpu|gpu]\n";
+               " [--gpu-opts OPCIONES] [--seed S] [--sampler auto|cpu|gpu]\n";
   return 2;
 }
 
@@ -77,7 +78,7 @@ std::unique_ptr<tinyllm::engine::Engine> makeEngine(const std::string& backend,
 
 int main(int argc, char** argv) {
   namespace srv = tinyllm::server;
-  std::string weights, tokenizer, corpus, backend = "gpu", gpu_opts = "opt", sampler = "cpu";
+  std::string weights, tokenizer, corpus, backend = "gpu", gpu_opts = "opt", sampler = "auto";
   std::size_t clients = 16, prompt_chars = 200, warmup = 1, show = 1, threads = 2;
   srv::Options options;
   options.max_new_tokens = 64;
@@ -127,6 +128,7 @@ int main(int argc, char** argv) {
         srv::promptsFromText(readFile(corpus), clients, prompt_chars);
     auto engine =
         makeEngine(backend, tinyllm::engine::Weights::load(weights), clients, threads, gpu_opts);
+    if (sampler == "auto") sampler = backend == "gpu" ? "gpu" : "cpu";
     std::unique_ptr<tinyllm::sampling::BatchSampler> batch_sampler;
     if (sampler == "gpu") {
       batch_sampler = std::make_unique<tinyllm::gpu::GpuBatchSampler>();
