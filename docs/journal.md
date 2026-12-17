@@ -328,3 +328,14 @@ enlazan.
 - **Para que no se repita:** el notebook 03 escribe los resultados en `/content/results`,
   comprueba al montar que el Drive tenga más de 100 MiB libres, y al final copia a Drive, espera
   la subida con `drive.flush_and_unmount()` y descarga un zip al navegador.
+
+## 2026-12-17 — El perfil del batch de 16 mezclaba los decode del calentamiento
+
+- **Qué pasó:** en el primer reparto de `serve_16`, el rango `decode` tenía 128 apariciones para un
+  batch que hizo 65 pasos.
+- **Cómo se encontró:** `serve_1` también tenía el doble (126 para 63 pasos). Los 63 de más son los
+  del request de calentamiento de `tinyllm_serve`, que corre solo (batch 1) antes del rango
+  `batch`. La tabla de `decode` de `serve_16` promediaba pasos de batch 1 y de batch 16.
+- **Arreglo:** `nsys_breakdown.py --within batch` deja solo las apariciones que caen enteras
+  dentro de otro rango; el notebook 06 lo usa para los `decode`. Recalculado sobre los mismos
+  `.sqlite`, sin volver a correr: los kernels del decode con batch 16 son el 82,7 % y no el 77,5 %.
