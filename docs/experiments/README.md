@@ -19,4 +19,4 @@ journal.
 | [EXP-006](EXP-006.md) | 2026-12-16 | engine (GPU) | ¿Cuánto baja el prefill con una GEMM con tiles? | S3 2048 de 15,3 s a 2,2 s (7,0×); queda `gemm_tiles,tile=auto,min_rows=1` |
 | [EXP-007](EXP-007.md) | 2026-12-16 | engine (GPU) | ¿Cuánto baja el decode con GEMV por warp y reducciones por warp? | S1 3,6×, S2 batch 16 3,9×, S7 3,2× contra el naive; queda el atajo `opt` |
 | [EXP-008](EXP-008.md) | 2026-12-16 | engine (GPU) | ¿Qué ahorra fusionar la atención con softmax online? | S3 2048 a la mitad y S4 5,5×; solo en el prefill (v2), BR 16 y BC 32 |
-| [EXP-009](EXP-009.md) | 2026-12-17 | server | ¿Cuánto sube el servidor si el top-p se hace en la GPU? | Pendiente de medir |
+| [EXP-009](EXP-009.md) | 2026-12-17 | server | ¿Cuánto sube el servidor si el top-p se hace en la GPU? | S7 1,67× (5 613 → 9 378 tokens/s) y batching con 64 slots 2,64×; queda como predeterminado con gpu |

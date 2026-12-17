@@ -86,6 +86,9 @@ S5 con las copias PCIe incluidas en la GPU: 0,140 ms (batch 1) y 0,268 ms (batch
   Face en CPU. No es el mismo trabajo (pre-tokenización distinta): es un punto de referencia.
 - **S7 (servidor), 1,98×.** Batching continuo con 16 slots contra el bucle de generación de
   `bench_torch.py`. Es la suma de S1 más el batching.
+  Con el sampling del servidor en la GPU (EXP-009), S7 sube 1,67× más: 9 378 contra 5 613 tokens/s
+  en esa sesión. Esa fila entra al scoreboard cuando se vuelva a correr el notebook 03, que ya mide
+  los dos samplers (PyTorch se midió en otra sesión).
 
 #### Dónde perdemos y por qué
 
