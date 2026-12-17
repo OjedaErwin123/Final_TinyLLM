@@ -321,9 +321,10 @@ enlazan.
 - **Cómo se encontró:** con el conector de Drive, la carpeta `bd263eb` existe (creada a las 19:54)
   y no tiene ningún archivo una hora después. Las corridas anteriores, de otra cuenta, sí los
   tienen. El montaje de Drive en Colab escribe primero en el disco de la máquina y sube después:
-  una carpeta no ocupa espacio, cada archivo cuenta contra la cuenta que lo crea. La causa más
-  probable es el Drive lleno de esa cuenta; no quedó confirmada, porque la máquina ya no existía.
-- **Arreglo:** volver a correr el notebook 03 con una cuenta con espacio.
+  una carpeta no ocupa espacio, cada archivo cuenta contra la cuenta que lo crea.
+- **Causa confirmada:** en la corrida siguiente, la comprobación nueva del notebook leyó 0 MiB
+  libres en el Drive de esa cuenta (`shutil.disk_usage("/content/drive")`).
+- **Arreglo:** liberar espacio en esa cuenta y volver a correr el notebook 03.
 - **Para que no se repita:** el notebook 03 escribe los resultados en `/content/results`,
   comprueba al montar que el Drive tenga más de 100 MiB libres, y al final copia a Drive, espera
   la subida con `drive.flush_and_unmount()` y descarga un zip al navegador.
