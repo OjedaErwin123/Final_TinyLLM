@@ -77,4 +77,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python.roofline
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_roofline
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
+  add_test(NAME python.build_report
+           COMMAND ${Python3_EXECUTABLE} -m unittest -v test_build_report
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
 endif()
