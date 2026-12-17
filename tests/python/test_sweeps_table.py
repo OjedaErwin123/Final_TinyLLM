@@ -28,6 +28,14 @@ class Tables(unittest.TestCase):
         self.assertIn("| scale_512x12 | prompt 32 | ms | — | 0.7 [0.63–0.77] |", text)
         self.assertIn("| trained | slots 4 | MiB | 3 |", text)
 
+    def test_el_sampler_en_gpu_es_otra_columna(self):
+        rows = [row("batching", "max batch 16", "gpu", "opt", "trained", 5630.0, options="gemv"),
+                row("batching", "max batch 16", "gpu", "opt", "trained", 9895.0,
+                    options="gemv,sampler=gpu")]
+        text = sweeps_table.tables(rows)
+        self.assertIn("| Modelo | Caso | Unidad | gpu (opt) | gpu (opt, sampler gpu) |", text)
+        self.assertIn("| 5630 [", text)  # la fila del sampler en CPU no queda pisada
+
     def test_marca_las_mediciones_con_menos_corridas(self):
         text = sweeps_table.tables([row("prefill", "prompt 512", "cpu-seq", "seq", "m", 2.0, runs="3")])
         self.assertIn("2 [1.8–2.2] (3)", text)

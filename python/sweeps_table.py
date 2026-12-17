@@ -22,7 +22,10 @@ def variant(r):
         return "calculado"
     label = f"{r['backend']} ({r['implementation']})"
     if r["backend"] == "gpu" and r["options"] not in ("", "-"):
-        return label if r["implementation"] == "naive" else "gpu (opt)"
+        if r["implementation"] == "naive":
+            return label
+        # El sampler del servidor (EXP-009) es otra columna: si no, una fila pisa a la otra.
+        return "gpu (opt, sampler gpu)" if "sampler=gpu" in r["options"].split(",") else "gpu (opt)"
     return label
 
 
