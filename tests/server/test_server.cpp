@@ -10,11 +10,13 @@
 #include <future>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "engine/cpu_seq_engine.h"
 #include "generation/generate.h"
+#include "sampling/batch_sampler.h"
 #include "server/server.h"
 #include "tokenizer/tokenizer.h"
 
@@ -214,6 +216,40 @@ TEST(MetricsPrinter, ImprimeYSeDetieneSinEsperarElPeriodo) {
     MetricsPrinter slow([] {}, std::chrono::hours(1));
   }
   EXPECT_LT(std::chrono::steady_clock::now() - t0, std::chrono::seconds(1));
+}
+
+// El servidor sortea con la estrategia que recibe (EXP-009): en el primer token una fila, en cada
+// paso de decode todas las del batch, con los parámetros de cada request.
+class FixedSampler final : public sampling::BatchSampler {
+ public:
+  std::vector<std::int32_t> sample(const float*, std::size_t rows, std::size_t vocab,
+                                   const std::vector<sampling::SamplingParams>& params,
+                                   const std::vector<float>& u) override {
+    sampling::checkBatch(rows, params, u);
+    EXPECT_EQ(vocab, 40u);
+    calls.fetch_add(1);
+    max_rows = std::max(max_rows.load(), rows);
+    return std::vector<std::int32_t>(rows, 7);
+  }
+  std::string name() const override { return "fijo"; }
+  std::atomic<int> calls{0};
+  std::atomic<std::size_t> max_rows{0};
+};
+
+TEST(Server, SorteaConElSamplerQueRecibe) {
+  const Weights w = randomWeights(kCfg, 5);
+  CpuSeqEngine engine(w, 4);
+  FixedSampler sampler;
+  Options o;
+  o.max_new_tokens = 5;
+  std::vector<std::future<Completion>> futures;
+  {
+    Server srv(engine, nullptr, &sampler);
+    for (int c = 0; c < 4; ++c) futures.push_back(srv.submitTokens(prompt(4, c), o));
+    for (auto& f : futures) EXPECT_EQ(f.get().tokens, std::vector<std::int32_t>(5, 7));
+  }
+  EXPECT_GE(sampler.calls.load(), 4 + 4);  // un primer token por request y al menos 4 pasos
+  EXPECT_LE(sampler.max_rows.load(), 4u);
 }
 
 }  // namespace

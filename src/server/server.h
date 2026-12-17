@@ -13,7 +13,9 @@
 //
 // Cada token del request con ID r se sortea con uniform01(semilla, r, paso), así que la respuesta
 // es la misma que daría generation::generate con ese request_id, sin importar con cuántos otros
-// requests compartió el batch ni en qué orden llegaron.
+// requests compartió el batch ni en qué orden llegaron. Dónde se sortea es una estrategia
+// (sampling::BatchSampler, EXP-009): en la CPU por defecto, o en la GPU con gpu::GpuBatchSampler,
+// que da el mismo token salvo en casi-empates de la CDF (gpu/sampling_gpu.h).
 
 #include <chrono>
 #include <cstddef>
@@ -26,6 +28,7 @@
 
 #include "engine/engine.h"
 #include "generation/generate.h"
+#include "sampling/batch_sampler.h"
 #include "sampling/sampler.h"
 #include "server/metrics.h"
 #include "server/request_queue.h"
@@ -54,9 +57,11 @@ struct Completion {
 
 class Server {
  public:
-  // El servidor no es dueño del motor ni del tokenizer: deben vivir más que él. `tokenizer` puede
-  // ser nullptr (entonces solo se aceptan prompts en tokens y Completion::text queda vacío).
-  Server(engine::Engine& engine, const tokenizer::Tokenizer* tokenizer);
+  // El servidor no es dueño del motor, del tokenizer ni del sampler: deben vivir más que él.
+  // `tokenizer` puede ser nullptr (entonces solo se aceptan prompts en tokens y Completion::text
+  // queda vacío). `sampler` nullptr: sampling::CpuBatchSampler.
+  Server(engine::Engine& engine, const tokenizer::Tokenizer* tokenizer,
+         sampling::BatchSampler* sampler = nullptr);
   ~Server();  // apaga: termina lo encolado y lo que está en vuelo
 
   Server(const Server&) = delete;
@@ -106,6 +111,8 @@ class Server {
   const tokenizer::Tokenizer* tokenizer_;
   const engine::ModelConfig config_;  // copia: submit la lee desde otros hilos sin tocar el motor
   const std::size_t max_batch_;
+  sampling::CpuBatchSampler cpu_sampler_;
+  sampling::BatchSampler& sampler_;  // solo lo usa el hilo scheduler
   RequestQueue<Pending> queue_;
   Metrics metrics_;
   std::atomic<std::uint64_t> next_id_{0};
