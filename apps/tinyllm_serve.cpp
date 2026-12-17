@@ -3,10 +3,12 @@
 //   tinyllm_serve --weights <weights.bin> --tokenizer <tokenizer.txt> --corpus <texto.txt>
 //                 [--clients 16] [--prompt-chars 200] [--max-new 64] [--warmup 1] [--show 1]
 //                 [--backend cpu|cpu-mt|gpu] [--threads T] [--gpu-opts OPCIONES] [--seed S]
+//                 [--sampler cpu|gpu]
 //
 // Es el programa de las líneas de tiempo de nsys de §6.6 (1 request: --clients 1; un batch de 16:
 // --clients 16) y de la demo. Cada cliente toma un trozo distinto del corpus, lo manda como texto
 // (el tokenizer corre en su hilo) y espera el future. El motor tiene un slot por cliente.
+// --sampler gpu: el servidor sortea con gpu::GpuBatchSampler (EXP-009); por defecto, en la CPU.
 //
 // Rangos NVTX (con un build de CUDA): "warmup" (requests de a uno antes de medir), "batch" (del
 // primer submit a la última respuesta) y "request" en cada hilo cliente (de submit a get), además
@@ -31,6 +33,7 @@
 #include "common/trace.h"
 #include "engine/cpu_mt_engine.h"
 #include "engine/cpu_seq_engine.h"
+#include "gpu/gpu_batch_sampler.h"
 #include "gpu/gpu_engine.h"
 #include "server/server.h"
 #include "server/workload.h"
@@ -47,7 +50,7 @@ int usage() {
                "                     [--clients 16] [--prompt-chars 200] [--max-new 64]"
                " [--warmup 1] [--show 1]\n"
                "                     [--backend cpu|cpu-mt|gpu] [--threads T]"
-               " [--gpu-opts OPCIONES] [--seed S]\n";
+               " [--gpu-opts OPCIONES] [--seed S] [--sampler cpu|gpu]\n";
   return 2;
 }
 
@@ -74,7 +77,7 @@ std::unique_ptr<tinyllm::engine::Engine> makeEngine(const std::string& backend,
 
 int main(int argc, char** argv) {
   namespace srv = tinyllm::server;
-  std::string weights, tokenizer, corpus, backend = "gpu", gpu_opts = "opt";
+  std::string weights, tokenizer, corpus, backend = "gpu", gpu_opts = "opt", sampler = "cpu";
   std::size_t clients = 16, prompt_chars = 200, warmup = 1, show = 1, threads = 2;
   srv::Options options;
   options.max_new_tokens = 64;
@@ -108,6 +111,8 @@ int main(int argc, char** argv) {
         threads = std::stoul(next());
       } else if (a == "--gpu-opts") {
         gpu_opts = next();
+      } else if (a == "--sampler") {
+        sampler = next();
       } else if (a == "--seed") {
         options.seed = std::stoull(next());
       } else {
@@ -122,7 +127,13 @@ int main(int argc, char** argv) {
         srv::promptsFromText(readFile(corpus), clients, prompt_chars);
     auto engine =
         makeEngine(backend, tinyllm::engine::Weights::load(weights), clients, threads, gpu_opts);
-    srv::Server server(*engine, &tok);
+    std::unique_ptr<tinyllm::sampling::BatchSampler> batch_sampler;
+    if (sampler == "gpu") {
+      batch_sampler = std::make_unique<tinyllm::gpu::GpuBatchSampler>();
+    } else if (sampler != "cpu") {
+      throw std::invalid_argument("sampler desconocido: " + sampler);
+    }
+    srv::Server server(*engine, &tok, batch_sampler.get());
 
     {
       tinyllm::trace::Range range("warmup");
@@ -158,9 +169,10 @@ int main(int argc, char** argv) {
       if (e) std::rethrow_exception(e);
     }
 
-    std::printf("backend %s (%s), %zu clientes, prompt de hasta %zu bytes, %zu tokens nuevos\n",
-                backend.c_str(), backend == "gpu" ? gpu_opts.c_str() : "-", clients, prompt_chars,
-                options.max_new_tokens);
+    std::printf(
+        "backend %s (%s), sampler %s, %zu clientes, prompt de hasta %zu bytes, %zu tokens nuevos\n",
+        backend.c_str(), backend == "gpu" ? gpu_opts.c_str() : "-", sampler.c_str(), clients,
+        prompt_chars, options.max_new_tokens);
     std::printf("%8s %8s %9s %10s %13s %10s\n", "request", "prompt", "generados", "cola ms",
                 "1.er token ms", "total ms");
     for (const Completion& c : done) {

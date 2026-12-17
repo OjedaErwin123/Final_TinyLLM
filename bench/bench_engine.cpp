@@ -20,6 +20,8 @@
 //   bench_engine --models DIR [--corpus C] [--backends cpu-seq,cpu-mt,gpu]
 //                [--threads 2] [--runs 10] [--warmup 3] [--only S1,S2,S3,S5,S6,S7] [--csv F]
 //                [--slow] [--gpu-opts "none;gemm_tiles,tile=16;gemm_tiles,tile=32,min_rows=1"]
+//                [--samplers cpu,gpu]
+// --samplers: dónde sortea el servidor en S7 con el backend gpu (EXP-009); una fila por cada uno.
 // --gpu-opts: una corrida del backend gpu por cada configuración separada por ';' (formato de
 // gpu/gpu_options.h). La columna implementation dice naive u opt y la columna options, cuáles.
 // Sin --slow, S2 y S3 (modelo de escala, contexto 2048) solo corren en GPU, como bench_torch en
@@ -69,6 +71,8 @@ struct Args {
   // Configuraciones del backend gpu (--gpu-opts "none;gemm_tiles,tile=16"): una corrida por
   // cada una, para barrer parámetros en una sola ejecución.
   std::vector<gpu::GpuOptions> gpu_configs = {gpu::GpuOptions{}};
+  // Dónde sortea el servidor en S7 con el backend gpu (--samplers cpu,gpu; EXP-009).
+  std::vector<std::string> samplers = {"cpu"};
 };
 
 // S1 y S2: el paso de decode en la posición context − 1, con sampling de cada fila.
@@ -152,7 +156,8 @@ void tokenizerScenario(const Variant& v, const Args& args, Csv& csv) {
 // respuesta. Se mide desde el primer submit hasta la última respuesta; tokens/s = 16·64 / tiempo.
 void servingScenario(engine::Engine& e, const Variant& v, const Args& args, Csv& csv) {
   constexpr std::size_t kClients = 16, kPrompt = 64, kNew = 64;
-  server::Server srv(e, nullptr);
+  const auto sampler = makeSampler(v);
+  server::Server srv(e, nullptr, sampler.get());
   server::Options opt;
   opt.max_new_tokens = kNew;
   opt.params = kTopP;
@@ -209,6 +214,8 @@ int main(int argc, char** argv) {
       for (std::string spec; std::getline(ss, spec, ';');) {
         args.gpu_configs.push_back(gpu::GpuOptions::parse(spec));
       }
+    } else if (a == "--samplers") {
+      args.samplers = split(next());
     } else if (a == "--slow") {
       args.slow = true;
     } else {
@@ -241,8 +248,10 @@ int main(int argc, char** argv) {
           }
         }
         if (args.only.count("S7")) {
-          auto e = makeEngine(v, w, 16);
-          servingScenario(*e, v, args, csv);
+          for (const Variant& vs : withSamplers({v}, args.samplers)) {
+            auto e = makeEngine(vs, w, 16);
+            servingScenario(*e, vs, args, csv);
+          }
         }
       }
       const bool scale = v.backend == "gpu" || args.slow;

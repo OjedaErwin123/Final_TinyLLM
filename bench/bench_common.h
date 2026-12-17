@@ -24,6 +24,7 @@
 #include "engine/cpu_mt_engine.h"
 #include "engine/cpu_seq_engine.h"
 #include "gpu/device_info.h"
+#include "gpu/gpu_batch_sampler.h"
 #include "gpu/gpu_engine.h"
 #include "gpu/gpu_options.h"
 #include "sampling/rng.h"
@@ -78,13 +79,19 @@ struct Variant {
   std::string backend;
   gpu::GpuOptions opts;
   std::size_t threads = 1;
+  // Dónde sortea el servidor (EXP-009): "cpu" o "gpu". Solo cambia los escenarios del servidor.
+  std::string sampler = "cpu";
 
   std::string implementation() const {
     if (backend == "-") return "-";  // filas que no son de un backend (p. ej. memoria calculada)
-    if (backend == "gpu") return opts.any() ? "opt" : "naive";
+    if (backend == "gpu") return opts.any() || sampler == "gpu" ? "opt" : "naive";
     return backend == "cpu-mt" ? "mt" : "seq";
   }
-  std::string options() const { return backend == "gpu" ? opts.describe() : "-"; }
+  std::string options() const {
+    if (backend != "gpu") return "-";
+    if (sampler != "gpu") return opts.describe();
+    return opts.any() ? opts.describe() + ",sampler=gpu" : "sampler=gpu";
+  }
 };
 
 class Csv {
@@ -121,6 +128,31 @@ class Csv {
   std::string meta_;
   std::ofstream out_;
 };
+
+// Escenarios del servidor (EXP-009): cada variante gpu, una vez por sampler ("cpu" o "gpu").
+inline std::vector<Variant> withSamplers(const std::vector<Variant>& base,
+                                         const std::vector<std::string>& samplers) {
+  std::vector<Variant> out;
+  for (const Variant& v : base) {
+    if (v.backend != "gpu") {
+      out.push_back(v);
+      continue;
+    }
+    for (const std::string& s : samplers) {
+      Variant vs = v;
+      vs.sampler = s;
+      out.push_back(vs);
+    }
+  }
+  return out;
+}
+
+// nullptr para el sampler de la CPU (el que el servidor usa por defecto).
+inline std::unique_ptr<sampling::BatchSampler> makeSampler(const Variant& v) {
+  if (v.sampler == "gpu") return std::make_unique<gpu::GpuBatchSampler>();
+  if (v.sampler != "cpu") throw std::invalid_argument("sampler desconocido: " + v.sampler);
+  return nullptr;
+}
 
 inline std::unique_ptr<engine::Engine> makeEngine(const Variant& v, const engine::Weights& w,
                                                   std::size_t slots) {

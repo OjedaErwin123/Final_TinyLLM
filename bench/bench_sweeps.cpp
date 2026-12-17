@@ -27,7 +27,8 @@
 // tarda más de 1 s, se hacen 3 después de 1 (la columna runs lo dice).
 //
 //   bench_sweeps --models DIR [--only prefill,decode,batching,tokenizer,concurrency]
-//                [--backends cpu-seq,cpu-mt,gpu] [--threads 2] [--gpu-opts opt]
+//                [--backends cpu-seq,cpu-mt,gpu] [--threads 2] [--gpu-opts opt] [--samplers
+//                cpu,gpu]
 //                [--cpu-models trained,scale_512x12] [--cpu-max-tokens 512]
 //                [--corpus data/corpus.txt] [--tokenizer data/tokenizer.txt]
 //                [--runs 10] [--warmup 3] [--csv F]
@@ -61,6 +62,7 @@ struct Args {
   std::vector<std::string> backends = {"cpu-seq", "cpu-mt", "gpu"};
   std::size_t threads = 2;
   std::vector<gpu::GpuOptions> gpu_configs = {gpu::GpuOptions::parse("opt")};
+  std::vector<std::string> samplers = {"cpu"};  // batching y concurrency con gpu (EXP-009)
   std::set<std::string> cpu_models = {"trained", "scale_512x12"};
   std::size_t cpu_max_tokens = 512;
   int runs = 10, warmup = 3;
@@ -224,11 +226,12 @@ void batchingSweep(const Args& a, Csv& csv) {
   const engine::Weights w = loadModel(a, "trained");
   const int runs = std::min(a.runs, 5), warmup = 1;
   constexpr std::size_t kClients = 64;
-  for (const Variant& v : variantsFor(a, "trained")) {
+  for (const Variant& v : withSamplers(variantsFor(a, "trained"), a.samplers)) {
     std::printf("== batching %s %s\n", v.backend.c_str(), v.options().c_str());
+    const auto sampler = makeSampler(v);
     for (const std::size_t slots : {1u, 4u, 16u, 64u}) {
       auto e = makeEngine(v, w, slots);
-      server::Server srv(*e, nullptr);
+      server::Server srv(*e, nullptr, sampler.get());
       std::vector<double> tps;
       for (int i = 0; i < warmup + runs; ++i) {
         double wall = 0;
@@ -296,10 +299,11 @@ void concurrencySweep(const Args& a, Csv& csv) {
   const engine::Weights w = loadModel(a, "trained");
   const int runs = std::min(a.runs, 5), warmup = 1;
   constexpr std::size_t kSlots = 16, kPerClient = 4;
-  for (const Variant& v : variantsFor(a, "trained")) {
+  for (const Variant& v : withSamplers(variantsFor(a, "trained"), a.samplers)) {
     std::printf("== concurrency %s %s\n", v.backend.c_str(), v.options().c_str());
     auto e = makeEngine(v, w, kSlots);
-    server::Server srv(*e, nullptr);
+    const auto sampler = makeSampler(v);
+    server::Server srv(*e, nullptr, sampler.get());
     for (const std::size_t clients : {1u, 4u, 16u}) {
       std::vector<double> tps, p50, p95, ttft50, ttft95;
       for (int i = 0; i < warmup + runs; ++i) {
@@ -363,6 +367,8 @@ int main(int argc, char** argv) {
         for (std::string spec; std::getline(ss, spec, ';');) {
           a.gpu_configs.push_back(gpu::GpuOptions::parse(spec));
         }
+      } else if (arg == "--samplers") {
+        a.samplers = split(next());
       } else if (arg == "--cpu-models") {
         a.cpu_models = splitSet(next());
       } else if (arg == "--cpu-max-tokens") {
