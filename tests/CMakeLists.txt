@@ -44,7 +44,8 @@ tinyllm_add_test(test_workload server/test_workload.cpp LIBS tinyllm_server)
 tinyllm_add_test(test_server_concurrency server/test_server_concurrency.cpp LIBS tinyllm_server
                  TIMEOUT 120)
 
-# Tests de los scripts de Python (preprocesado), sin dependencias fuera de la biblioteca estándar.
+# Tests de los scripts de Python, sin dependencias fuera de la biblioteca estándar (test_figures
+# se salta sin matplotlib).
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
   add_test(NAME python.clean_corpus
@@ -76,6 +77,9 @@ if(Python3_Interpreter_FOUND)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
   add_test(NAME python.roofline
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_roofline
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
+  add_test(NAME python.figures
+           COMMAND ${Python3_EXECUTABLE} -m unittest -v test_figures
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/python)
   add_test(NAME python.build_report
            COMMAND ${Python3_EXECUTABLE} -m unittest -v test_build_report
