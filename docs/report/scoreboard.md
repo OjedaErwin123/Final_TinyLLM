@@ -1,8 +1,9 @@
 # Scoreboard (§6.3)
 
 Tabla de los escenarios S1–S7 de nuestros backends contra PyTorch. La genera
-`python/scoreboard.py` a partir de los CSV de `notebooks/03_benchmarks.ipynb`. La corrida final está en
-`docs/report/data/s63_*`; la línea base, en `docs/experiments/data/exp005_*`.
+`python/scoreboard.py` a partir de los CSV del benchmark. La corrida final, la del notebook 07, está en
+`docs/report/data/final/`; la anterior, en `docs/report/data/s63_*`; la línea base, en
+`docs/experiments/data/exp005_*`.
 
 ## Cómo se mide
 
@@ -22,7 +23,84 @@ Tabla de los escenarios S1–S7 de nuestros backends contra PyTorch. La genera
 
 ## Resultados
 
-### Final (`opt` de EXP-008), commit `5f2335a`, Tesla T4
+### Final: corrida completa del notebook 07, commit `521551f`, Tesla T4
+
+- **Sesión:** 2026-12-18, de 23:42 a 23:58 UTC, una sola sesión de Colab para los dos lados. Antes
+  del scoreboard, en la misma sesión, se compiló todo con nvcc, pasaron los 428 tests en la GPU y
+  `compute-sanitizer` sobre los tests de kernels, sin errores.
+- **Datos:** `data/final/engine.csv`, `attention.csv`, `torch_cuda.csv` y `torch_cpu.csv`; reloj en
+  `data/final/gpu.txt`. Las tablas de abajo las genera `python/scoreboard.py` sobre esos CSV.
+- **Las mismas salidas, en la misma corrida:** `export.py` recalculó con PyTorch la referencia del
+  modelo entrenado, del de ventana y de `scale_1024x12` a partir de `model.pt`. Los tres `weights.bin`
+  fueron idénticos byte a byte a los de Drive, y los golden de todos los backends pasaron contra esa
+  referencia (error máximo 9,5·10⁻⁶).
+- **Reloj:** 1 575 de 1 590 MHz antes y después de nuestras corridas, sin throttling por temperatura.
+- **S7 incluye el sampling en GPU** (EXP-009). Con el sampling en CPU, en la misma corrida, son
+  5 652 tokens/s: el sampling en GPU vale 1,78×.
+
+**Qué cambió respecto de la corrida `5f2335a`, y por qué:**
+- **Nuestros tiempos casi no cambiaron.** S1 da exactamente lo mismo (0,540 y 0,703 ms); S2 y S3
+  bajaron entre 2 y 6 % (S3 2 048: de 1 126 a 1 093 ms).
+- **PyTorch sí cambió, y en los dos sentidos:**
+  - S1 eager pasó de 6,52 a 4,82 ms;
+  - S3 2 048, de 314 a 263 ms;
+  - Hugging Face, de 1 712 a 1 087 ms;
+  - el S7 de PyTorch, de 3 012 a 2 337 tokens/s;
+  - la atención causal con N = 2 048, en cambio, subió de 3,27 a 4,81 ms.
+- **Por eso cambian los cocientes:** S1 pasa de 12,1× a 8,9×, S6 de 6,6× a 4,3× y S3 de 0,28× a
+  0,24×. Es la variación entre VMs de Colab que motivó comparar solo dentro de una sesión.
+- **PyTorch en CPU fue estable esta vez** (S1: 4,7–5,3 ms), salvo S7 (254–888 tokens/s).
+
+#### Resumen
+
+| Escenario | Caso | Unidad | Nuestro mejor | Implementación | Torch-GPU | Torch compilado | **Torch-GPU / nuestro** | Compilado / nuestro |
+|---|---|---|---:|---|---:|---:|---:|---:|
+| S1 | batch 1, contexto 32 | ms/token | 0,540 | GPU `opt` | 4,82 | 2,02 | **8,93×** | 3,74× |
+| S1 | batch 1, contexto 256 | ms/token | 0,703 | GPU `opt` | 4,79 | 1,96 | **6,81×** | 2,78× |
+| S2 | batch 1, contexto 2048 | ms/token | 7,48 | GPU `opt` | 9,27 | 15,12 | **1,24×** | 2,02× |
+| S2 | batch 16, contexto 2048 | ms/token | 35,98 | GPU `opt` | 44,31 | 43,05 | **1,23×** | 1,20× |
+| S3 | prompt 512 | ms al 1.er token | 224,1 | GPU `opt` | 53,48 | 53,11 | **0,24×** | 0,24× |
+| S3 | prompt 2048 | ms al 1.er token | 1 093,2 | GPU `opt` | 262,5 | 255,1 | **0,24×** | 0,23× |
+| S4 | N 512, causal completa | ms | 1,84 | GPU fusionada | 0,381 | 0,481 | **0,21×** | 0,26× |
+| S4 | N 512, ventana 128 | ms | 0,884 | GPU fusionada | 0,489 | 0,652 | **0,55×** | 0,74× |
+| S4 | N 1024, causal completa | ms | 5,91 | GPU fusionada | 0,759 | 1,03 | **0,13×** | 0,18× |
+| S4 | N 1024, ventana 128 | ms | 1,80 | GPU fusionada | 1,45 | 3,91 | **0,81×** | 2,17× |
+| S4 | N 2048, causal completa | ms | 21,52 | GPU fusionada | 4,81 | 4,86 | **0,22×** | 0,23× |
+| S4 | N 2048, ventana 128 | ms | 3,72 | GPU fusionada | 8,74 | 6,35 | **2,35×** | 1,71× |
+| S5 | top-p 0,9, batch 1 | ms | 0,052 | cpu-seq | 0,368 | 0,244 | **7,07×** | 4,69× |
+| S5 | top-p 0,9, batch 64 | ms | 0,183 | GPU | 0,355 | 0,393 | **1,94×** | 2,15× |
+| S6 | 768 merges, corpus completo | ms | 253,8 | GPU | 1 086,7 (HF, CPU) | — | **4,28×** | — |
+| S7 | 16 clientes, prompt 64, 64 tokens | tokens/s | 10 086,4 | GPU `opt`, sampling en GPU | 2 337,4 | — | **4,32×** | — |
+
+En S7 el cociente es nuestro / Torch, porque son tokens/s. S5 con las copias PCIe incluidas en la GPU:
+0,139 ms (batch 1) y 0,268 ms (batch 64).
+
+#### Rango de cada mediana (mínimo–máximo de las corridas)
+
+| Escenario | Caso | Nuestro mejor | Torch-GPU | Torch compilado |
+|---|---|---:|---:|---:|
+| S1 | batch 1, contexto 32 | [0,534–0,576] | [4,64–5,11] | [1,94–2,44] |
+| S1 | batch 1, contexto 256 | [0,694–0,720] | [4,62–5,44] | [1,91–2,16] |
+| S2 | batch 1, contexto 2048 | [7,33–8,05] | [8,81–9,98] | [15,08–16,72] |
+| S2 | batch 16, contexto 2048 | [35,15–36,40] | [43,37–45,01] | [42,11–77,97] |
+| S3 | prompt 512 | [223,3–224,8] | [53,18–54,13] | [52,73–54,44] |
+| S3 | prompt 2048 | [1 091,2–1 094,3] | [261,3–263,2] | [246,0–258,3] |
+| S4 | N 512, causal completa | [1,81–1,86] | [0,370–0,401] | [0,463–0,576] |
+| S4 | N 512, ventana 128 | [0,872–0,893] | [0,474–0,494] | [0,626–0,721] |
+| S4 | N 1024, causal completa | [5,81–6,27] | [0,732–0,780] | [1,02–1,06] |
+| S4 | N 1024, ventana 128 | [1,80–1,81] | [1,45–1,47] | [3,90–3,97] |
+| S4 | N 2048, causal completa | [21,25–22,55] | [4,43–7,66] | [4,74–5,01] |
+| S4 | N 2048, ventana 128 | [3,69–3,79] | [6,45–8,76] | [5,25–7,60] |
+| S5 | top-p 0,9, batch 1 | [0,048–0,069] | [0,342–0,409] | [0,231–0,328] |
+| S5 | top-p 0,9, batch 64 | [0,181–0,185] | [0,328–0,434] | [0,380–0,456] |
+| S6 | 768 merges, corpus completo | [252,3–255,0] | [1 079,8–1 088,7] | — |
+| S7 | 16 clientes, prompt 64, 64 tokens | [9 881,4–10 170,9] | [2 174,8–3 114,7] | — |
+
+La tabla con todas las implementaciones (cpu-seq, cpu-mt, GPU naive, cada combinación de opciones y
+PyTorch en CPU) la imprime `python/scoreboard.py` sobre `data/final/`. Las filas que importan
+están en la tabla principal del cuerpo del informe.
+
+### Corrida anterior (`opt` de EXP-008), commit `5f2335a`, Tesla T4
 
 - **Sesión:** 2026-12-17, 01:45–02:02 UTC, una sola sesión de Colab para los dos lados.
 - **Datos:** `data/s63_engine.csv`, `data/s63_attention.csv`, `data/s63_torch_cuda.csv`,
