@@ -1,7 +1,243 @@
 # Mediciones de §6.2
 
-Todas en la T4 de Colab con el código de `opt` (EXP-008). Cada sección dice el commit, la sesión y
-dónde están los datos.
+Todas en la T4 de Colab con el código de `opt` (EXP-008). La primera sección es la corrida final del
+notebook 07, de la que salen las tablas y figuras del cuerpo. Las siguientes son las corridas
+anteriores, una por parte de §6.2, que se conservan como registro: cada una dice su commit, su sesión
+y dónde están sus datos.
+
+## Corrida final: notebook 07, commit `521551f`
+
+- **Sesión:** 2026-12-18, de 23:58 a 01:06 UTC, en la misma sesión que el scoreboard final y después
+  de él. La GPU estuvo a 1 590 MHz al terminar los kernels y a 585 MHz al terminar los barridos, sin
+  ningún motivo de throttling registrado.
+- **Datos:** `data/final/kernels.csv`, `sweeps.csv` (prefill, decode, batching, memoria del KV
+  cache, tokenizer, concurrencia e hilos, con los dos samplers del servidor), `tokenizer_hf.csv`,
+  `metrics.csv` y `lscpu.txt`. Las tablas salen de `python/crossover.py` y `python/sweeps_table.py`
+  sobre esos CSV. Cada celda da la mediana y, entre corchetes, el mínimo y el máximo; "(3)" y "(5)" marcan
+  las mediciones con menos de 10 corridas: las de más de 1 s y las del servidor.
+- **Qué se midió:** GPU con `opt`; CPU solo en `trained` y `scale_512x12`, hasta 512 tokens; CPU-mt
+  con 2 hilos salvo en el barrido de hilos (1, 2, 4 y 8).
+
+**Lo que cambió respecto de las corridas anteriores** (las secciones de abajo):
+- **Los cruces CPU/GPU son los mismos con d_model 1024.** Con d_model 256, donde todo tarda
+  microsegundos, cinco se corren un paso de la grilla:
+  - atención, solo kernel: de 4 a 16 filas;
+  - convolución con PCIe: de 64 a 16;
+  - GELU con PCIe: de 1 a 4;
+  - layer norm con PCIe: de 64 a 256;
+  - sampling, solo kernel: de 4 a 1 fila.
+- **CPU-mt acelera algo menos:** con 2 hilos, el prefill 1,74× en el entrenado y 1,58× en
+  `scale_512x12` (antes 1,79× y 1,90×), y el decode 1,41× (antes 1,52×). Con 4 y 8 hilos el decode ya no queda por debajo de cpu-seq (1,11× y
+  1,04×, antes 0,86× y 0,79×), pero pierde casi todo lo ganado. Las bandas de la figura de hilos
+  muestran por qué no hay que leer mucho en eso: el prefill con 2 hilos va de 836 a 1 618 ms.
+- **El servidor con los dos samplers, en la misma sesión:** 16 clientes, 6 038 contra 10 125
+  tokens/s y latencia p50 de 169 contra 100 ms; con 64 slots, 7 528 contra 15 750 tokens/s.
+- **Tokenizer:** entrenar 768 merges, 8 387 ms en cpu-seq y 245 ms en GPU (34×); Hugging Face,
+  1 095 ms. La GPU sigue ganando, pero a Hugging Face 4,5× (antes 7×).
+- **Métricas:** el atómico da ~9 ns sin lectores y 18–21 ns con lectores sin pausa; el mutex, de 10
+  a 103 ns. Es la misma conclusión: el costo del atómico casi no depende de los lectores.
+- **La anomalía del decode del entrenado sigue:** con KV cache, el contexto 256 (0,906 ms) es más
+  rápido que el 128 (1,077 ms).
+
+### Kernel por kernel (§6.2.1): cruces
+
+| Kernel | d_model | CPU | Cruce, solo kernel | Cruce, con PCIe | Más grande: CPU / GPU (ms) |
+|---|---:|---|---|---|---|
+| attention | 256 | cpu-mt | 16 filas | 64 filas | 256 filas: 6.957 / 0.4756 |
+| attention | 1024 | cpu-mt | 16 filas | 16 filas | 2048 filas: 1927 / 20.53 |
+| bpe_encode | — | cpu-seq | — | no hay (CPU gana en 2162547 bytes) | 2162547 bytes: 82.88 / 242.5 |
+| causal_conv | 256 | cpu-seq | 16 filas | 16 filas | 256 filas: 0.4956 / 0.01538 |
+| causal_conv | 1024 | cpu-seq | 4 filas | 16 filas | 2048 filas: 11.93 / 0.1084 |
+| embedding | 256 | cpu-seq | 256 filas | no hay (CPU gana en 256 filas) | 256 filas: 0.02233 / 0.01066 |
+| embedding | 1024 | cpu-seq | 64 filas | no hay (CPU gana en 2048 filas) | 2048 filas: 1.079 / 0.09939 |
+| gelu | 256 | cpu-mt | desde el primero (1 filas) | 4 filas | 256 filas: 1.837 / 0.01266 |
+| gelu | 1024 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 2048 filas: 108.5 / 0.3189 |
+| layernorm | 256 | cpu-seq | 16 filas | 256 filas | 256 filas: 0.2054 / 0.01373 |
+| layernorm | 1024 | cpu-seq | 16 filas | 64 filas | 2048 filas: 6.351 / 0.1449 |
+| linear_fc1 | 256 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 256 filas: 42.22 / 0.3789 |
+| linear_fc1 | 1024 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 2048 filas: 5712 / 20.75 |
+| linear_fc2 | 256 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 256 filas: 44.21 / 0.3785 |
+| linear_fc2 | 1024 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 2048 filas: 7779 / 20.42 |
+| linear_logits | 256 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 256 filas: 43.49 / 0.3298 |
+| linear_logits | 1024 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 2048 filas: 1467 / 4.833 |
+| linear_proj | 256 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 256 filas: 10.27 / 0.1145 |
+| linear_proj | 1024 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 2048 filas: 1441 / 4.886 |
+| linear_qkv | 256 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 256 filas: 32.4 / 0.2748 |
+| linear_qkv | 1024 | cpu-mt | desde el primero (1 filas) | desde el primero (1 filas) | 2048 filas: 5211 / 15.67 |
+| residual_add | 256 | cpu-seq | 256 filas | no hay (CPU gana en 256 filas) | 256 filas: 0.01806 / 0.008928 |
+| residual_add | 1024 | cpu-seq | 64 filas | no hay (CPU gana en 2048 filas) | 2048 filas: 0.8907 / 0.1041 |
+| sampling | — | cpu-seq | desde el primero (1 filas) | 4 filas | 2048 filas: 197.6 / 3.846 |
+
+### Barridos (§6.2.2–6.2.6)
+
+Los modelos de escala se nombran por su tamaño: `1024×12, w128` es `scale_1024x12_w128`.
+
+#### prefill
+
+| Modelo | Caso | Unidad | cpu-seq (seq) | cpu-mt (mt) | gpu (opt) |
+|---|---|---|---:|---:|---:|
+| entrenado | prompt 32 | ms to first token | 184.7 [181.2–201.1] | 197.9 [100.4–208.7] | 2.365 [2.358–2.432] |
+| entrenado | prompt 128 | ms to first token | 755.8 [746.7–841.4] | 411.7 [406.7–440.9] | 4.405 [4.392–4.418] |
+| entrenado | prompt 256 | ms to first token | 1572 [1544–1706] (3) | 867.1 [838.1–1624] | 7.916 [7.907–7.954] |
+| 512×12 | prompt 32 | ms to first token | 1605 [1527–1608] (3) | 824.2 [811.6–1594] | 12.73 [7.43–12.76] |
+| 512×12 | prompt 128 | ms to first token | 6261 [6195–6461] (3) | 4015 [3303–4630] (3) | 17.68 [13.81–18.11] |
+| 512×12 | prompt 512 | ms to first token | 26 140 [25 930–26 380] (3) | 16 240 [16 240–16 340] (3) | 56.84 [56.64–57.52] |
+| 512×12 | prompt 2048 | ms to first token | — | — | 308.1 [306.8–309.1] |
+| 768×12 | prompt 32 | ms to first token | — | — | 9.43 [8.884–9.594] |
+| 768×12 | prompt 128 | ms to first token | — | — | 31.02 [30.73–31.53] |
+| 768×12 | prompt 512 | ms to first token | — | — | 122.9 [121.8–124.4] |
+| 768×12 | prompt 2048 | ms to first token | — | — | 627.1 [625.9–629.6] |
+| 1024×6 | prompt 32 | ms to first token | — | — | 10.05 [9.858–16.59] |
+| 1024×6 | prompt 128 | ms to first token | — | — | 26.63 [26.13–32.81] |
+| 1024×6 | prompt 512 | ms to first token | — | — | 105.7 [105.4–106.7] |
+| 1024×6 | prompt 2048 | ms to first token | — | — | 517 [508–518.1] |
+| 1024×12 | prompt 32 | ms to first token | — | — | 15.06 [14.47–15.2] |
+| 1024×12 | prompt 128 | ms to first token | — | — | 53.75 [53.07–54.3] |
+| 1024×12 | prompt 512 | ms to first token | — | — | 212.9 [212.1–213.5] |
+| 1024×12 | prompt 2048 | ms to first token | — | — | 1040 [1039–1042] (3) |
+| 1024×12, w128 | prompt 32 | ms to first token | — | — | 15.16 [14.86–32.92] |
+| 1024×12, w128 | prompt 128 | ms to first token | — | — | 53.86 [53.45–54.31] |
+| 1024×12, w128 | prompt 512 | ms to first token | — | — | 203.2 [202.4–205] |
+| 1024×12, w128 | prompt 2048 | ms to first token | — | — | 835 [830.1–840.5] |
+| 1024×12, w512 | prompt 32 | ms to first token | — | — | 16.23 [15.85–32.88] |
+| 1024×12, w512 | prompt 128 | ms to first token | — | — | 54.31 [53.98–54.93] |
+| 1024×12, w512 | prompt 512 | ms to first token | — | — | 217.6 [216.7–218.6] |
+| 1024×12, w512 | prompt 2048 | ms to first token | — | — | 928.9 [921.9–934.8] |
+
+#### decode
+
+| Modelo | Caso | Unidad | cpu-seq (seq) | cpu-mt (mt) | gpu (opt) |
+|---|---|---|---:|---:|---:|
+| entrenado | context 32, kv cache | ms/token | 6.841 [6.542–7.896] | 4.257 [4.162–6.05] | 0.9155 [0.8992–0.9339] |
+| entrenado | context 32, no cache | ms/token | 201.4 [183.1–216.7] | 104.6 [101.7–118.9] | 3.103 [3.094–3.128] |
+| entrenado | context 64, kv cache | ms/token | 6.822 [6.532–6.929] | 4.451 [4.219–4.673] | 0.9687 [0.9516–0.9798] |
+| entrenado | context 64, no cache | ms/token | 379.8 [375.4–420.1] | 395.7 [208.3–432.2] | 4.043 [4.022–4.066] |
+| entrenado | context 128, kv cache | ms/token | 6.954 [6.42–7.162] | 4.425 [4.204–4.696] | 1.077 [1.062–1.108] |
+| entrenado | context 128, no cache | ms/token | 797 [755.9–834] | 419.5 [409.8–430.3] | 5.866 [5.847–5.932] |
+| entrenado | context 256, kv cache | ms/token | 7.196 [6.969–8.11] | 4.95 [4.627–5.154] | 0.9062 [0.7467–1.249] |
+| entrenado | context 256, no cache | ms/token | 1542 [1535–1544] (3) | 861.8 [838.2–1639] | 4.725 [4.71–4.761] |
+| 1024×12 | context 32, kv cache | ms/token | — | — | 3.61 [3.599–3.628] |
+| 1024×12 | context 32, no cache | ms/token | — | — | 15.12 [14.84–15.27] |
+| 1024×12 | context 64, kv cache | ms/token | — | — | 3.695 [3.667–3.718] |
+| 1024×12 | context 64, no cache | ms/token | — | — | 27.63 [27.25–27.95] |
+| 1024×12 | context 128, kv cache | ms/token | — | — | 3.895 [3.854–3.923] |
+| 1024×12 | context 128, no cache | ms/token | — | — | 54.21 [53.51–54.81] |
+| 1024×12 | context 256, kv cache | ms/token | — | — | 4.317 [4.218–4.44] |
+| 1024×12 | context 256, no cache | ms/token | — | — | 106.3 [105.2–106.9] |
+| 1024×12 | context 512, kv cache | ms/token | — | — | 4.774 [4.673–4.907] |
+| 1024×12 | context 512, no cache | ms/token | — | — | 215.4 [214.6–216.1] |
+| 1024×12 | context 1024, kv cache | ms/token | — | — | 5.656 [5.496–5.93] |
+| 1024×12 | context 1024, no cache | ms/token | — | — | 466 [465–467.9] |
+| 1024×12 | context 2048, kv cache | ms/token | — | — | 7.392 [7.222–7.873] |
+| 1024×12 | context 2048, no cache | ms/token | — | — | 1068 [1067–1069] (3) |
+| 1024×12, w512 | context 32, kv cache | ms/token | — | — | 3.644 [3.545–3.659] |
+| 1024×12, w512 | context 32, no cache | ms/token | — | — | 15.46 [15.23–15.51] |
+| 1024×12, w512 | context 64, kv cache | ms/token | — | — | 3.777 [3.75–4.221] |
+| 1024×12, w512 | context 64, no cache | ms/token | — | — | 28.82 [28.09–29.43] |
+| 1024×12, w512 | context 128, kv cache | ms/token | — | — | 3.968 [3.936–5.611] |
+| 1024×12, w512 | context 128, no cache | ms/token | — | — | 55.13 [54.54–55.59] |
+| 1024×12, w512 | context 256, kv cache | ms/token | — | — | 4.387 [4.35–4.453] |
+| 1024×12, w512 | context 256, no cache | ms/token | — | — | 108.3 [106.6–109.7] |
+| 1024×12, w512 | context 512, kv cache | ms/token | — | — | 4.755 [4.641–4.868] |
+| 1024×12, w512 | context 512, no cache | ms/token | — | — | 219.9 [218.5–220.6] |
+| 1024×12, w512 | context 1024, kv cache | ms/token | — | — | 4.685 [4.571–4.838] |
+| 1024×12, w512 | context 1024, no cache | ms/token | — | — | 459.7 [457.8–461.4] |
+| 1024×12, w512 | context 2048, kv cache | ms/token | — | — | 4.739 [4.626–4.819] |
+| 1024×12, w512 | context 2048, no cache | ms/token | — | — | 949.8 [940.1–955.3] |
+| 1024×12, w128 | context 32, kv cache | ms/token | — | — | 3.661 [3.556–3.927] |
+| 1024×12, w128 | context 32, no cache | ms/token | — | — | 15.68 [15.65–15.83] |
+| 1024×12, w128 | context 64, kv cache | ms/token | — | — | 3.78 [3.748–3.817] |
+| 1024×12, w128 | context 64, no cache | ms/token | — | — | 29.02 [28.31–29.8] |
+| 1024×12, w128 | context 128, kv cache | ms/token | — | — | 3.987 [3.947–4.02] |
+| 1024×12, w128 | context 128, no cache | ms/token | — | — | 56.5 [55.46–57.81] |
+| 1024×12, w128 | context 256, kv cache | ms/token | — | — | 4.11 [4.018–4.16] |
+| 1024×12, w128 | context 256, no cache | ms/token | — | — | 110.1 [109.8–110.6] |
+| 1024×12, w128 | context 512, kv cache | ms/token | — | — | 3.978 [3.932–4.13] |
+| 1024×12, w128 | context 512, no cache | ms/token | — | — | 214.8 [212.8–216.4] |
+| 1024×12, w128 | context 1024, kv cache | ms/token | — | — | 4.045 [3.97–4.148] |
+| 1024×12, w128 | context 1024, no cache | ms/token | — | — | 430.8 [429.2–431.8] |
+| 1024×12, w128 | context 2048, kv cache | ms/token | — | — | 4.116 [4.014–4.203] |
+| 1024×12, w128 | context 2048, no cache | ms/token | — | — | 862.2 [859.2–864.7] |
+
+#### batching
+
+| Modelo | Caso | Unidad | cpu-seq (seq) | cpu-mt (mt) | gpu (opt) | gpu (opt, sampler gpu) |
+|---|---|---|---:|---:|---:|---:|
+| entrenado | max batch 1, 64 clients | tokens/s | 78.34 [77.83–78.57] (5) | 115.4 [112.6–118.6] (5) | 1574 [1478–1638] (5) | 1623 [1482–1636] (5) |
+| entrenado | max batch 4, 64 clients | tokens/s | 79.58 [78.51–80.36] (5) | 124.1 [117.6–124.9] (5) | 3700 [3563–4126] (5) | 5172 [5083–5490] (5) |
+| entrenado | max batch 16, 64 clients | tokens/s | 79.99 [78.34–80.82] (5) | 126.9 [120.1–128.3] (5) | 5964 [5474–6017] (5) | 9868 [9380–9984] (5) |
+| entrenado | max batch 64, 64 clients | tokens/s | 81.03 [80.85–81.99] (5) | 124.3 [118–129.4] (5) | 7528 [7455–7584] (5) | 15 750 [15 700–15 860] (5) |
+
+#### kv_memory
+
+| Modelo | Caso | Unidad | calculado |
+|---|---|---|---:|
+| entrenado | slots 1 | MiB | 3.018 |
+| entrenado | slots 4 | MiB | 12.07 |
+| entrenado | slots 16 | MiB | 48.28 |
+| entrenado | slots 64 | MiB | 193.1 |
+| 1024×12 | slots 1 | MiB | 192.1 |
+| 1024×12 | slots 4 | MiB | 768.6 |
+| 1024×12 | slots 16 | MiB | 3074 |
+| 1024×12 | slots 64 | MiB | 12 300 |
+
+#### tokenizer
+
+| Modelo | Caso | Unidad | cpu-seq (seq) | gpu (naive) | hf-tokenizers (rust) |
+|---|---|---|---:|---:|---:|
+| - | train 256 merges, 2.16 MB | ms | 3533 [2977–4075] (3) | 110.3 [107.5–152.8] (3) | 1882 [1141–1885] (3) |
+| - | train 512 merges, 2.16 MB | ms | 5449 [5414–6811] (3) | 176.6 [176.3–178.9] (3) | 1092 [1083–1138] (3) |
+| - | train 768 merges, 2.16 MB | ms | 8387 [7895–9007] (3) | 244.7 [243.4–248] (3) | 1095 [1073–1105] (3) |
+| - | encode 2.16 MB | ms | 86.51 [84.63–96.25] | 242.8 [237.1–251.8] | 1714 [1651–1781] (3) |
+| - | encode 2.16 MB, batch of lines | ms | — | — | 915.3 [902.7–923.4] (3) |
+
+#### concurrency
+
+| Modelo | Caso | Unidad | cpu-seq (seq) | cpu-mt (mt) | gpu (opt) | gpu (opt, sampler gpu) |
+|---|---|---|---:|---:|---:|---:|
+| entrenado | 1 clients | tokens/s | 78.14 [73.48–79.53] (5) | 130.8 [80.49–133.7] (5) | 1606 [1447–1655] (5) | 1462 [1389–1521] (5) |
+| entrenado | 1 clients, latency p50 | ms | 821.4 [806.2–868.3] (5) | 488.7 [480.5–840.6] (5) | 39.51 [38.65–44.91] (5) | 43.56 [41.49–45.73] (5) |
+| entrenado | 1 clients, latency p95 | ms | 831.5 [812.8–882.4] (5) | 496.6 [484.7–860.6] (5) | 41.15 [38.75–45.15] (5) | 46.04 [43.55–50.78] (5) |
+| entrenado | 1 clients, first token p50 | ms | 379.9 [372.9–419] (5) | 206.3 [201.5–389.8] (5) | 1.782 [1.772–2.182] (5) | 1.79 [1.785–1.824] (5) |
+| entrenado | 1 clients, first token p95 | ms | 393.5 [377.3–424.9] (5) | 218.4 [205.4–395.7] (5) | 1.833 [1.813–2.215] (5) | 1.823 [1.804–2.331] (5) |
+| entrenado | 4 clients | tokens/s | 79.67 [78.91–80.31] (5) | 111.9 [108.8–136.2] (5) | 4163 [4059–4190] (5) | 5045 [4599–5188] (5) |
+| entrenado | 4 clients, latency p50 | ms | 3173 [3114–3271] (5) | 2063 [1880–2200] (5) | 61.25 [60.68–61.8] (5) | 49.64 [48.58–55.36] (5) |
+| entrenado | 4 clients, latency p95 | ms | 3864 [3499–3936] (5) | 3161 [1906–3247] (5) | 62.71 [61.55–67.99] (5) | 54.29 [50.02–62.77] (5) |
+| entrenado | 4 clients, first token p50 | ms | 760.9 [751.6–798.2] (5) | 536.9 [530–650.4] (5) | 4.697 [4.23–4.77] (5) | 3.803 [3.618–4.843] (5) |
+| entrenado | 4 clients, first token p95 | ms | 1552 [1527–1596] (5) | 1291 [858–1346] (5) | 7.674 [7.569–7.704] (5) | 7.363 [7.132–8.07] (5) |
+| entrenado | 16 clients | tokens/s | 78.81 [77.96–80.87] (5) | 126.1 [119.7–127.9] (5) | 6038 [5376–6084] (5) | 10 130 [9541–10 210] (5) |
+| entrenado | 16 clients, latency p50 | ms | 13 010 [12 670–13 130] (5) | 8103 [7996–9001] (5) | 168.7 [167–188.7] (5) | 100 [99.6–106.2] (5) |
+| entrenado | 16 clients, latency p95 | ms | 13 620 [12 780–16 270] (5) | 9768 [8907–10 200] (5) | 180.7 [172.6–203.4] (5) | 107.9 [99.84–113.2] (5) |
+| entrenado | 16 clients, first token p50 | ms | 2884 [2352–3093] (5) | 1870 [1453–2046] (5) | 14.57 [10.8–15.89] (5) | 13.86 [10.37–14.44] (5) |
+| entrenado | 16 clients, first token p95 | ms | 5726 [5567–5950] (5) | 3432 [3267–4706] (5) | 27.45 [24.17–28.26] (5) | 26.23 [25.27–26.93] (5) |
+
+#### threads
+
+| Modelo | Caso | Unidad | cpu-seq (seq) | cpu-mt (mt) |
+|---|---|---|---:|---:|
+| entrenado | prefill 256, 1 thread | ms | 1509 [1507–1520] (3) | 1634 [1529–1658] (3) |
+| entrenado | decode, context 256, 1 thread | ms/token | 6.754 [6.621–7.023] | 6.931 [6.7–7.125] |
+| entrenado | prefill 256, 2 threads | ms | — | 867.3 [836.8–1618] |
+| entrenado | decode, context 256, 2 threads | ms/token | — | 4.8 [4.6–5.4] |
+| entrenado | prefill 256, 4 threads | ms | — | 872.9 [840.8–1647] |
+| entrenado | decode, context 256, 4 threads | ms/token | — | 6.079 [5.667–6.723] |
+| entrenado | prefill 256, 8 threads | ms | — | 970.2 [874.9–1766] |
+| entrenado | decode, context 256, 8 threads | ms/token | — | 6.521 [5.519–6.803] |
+| 512×12 | prefill 128, 1 thread | ms | 6400 [6219–6577] (3) | 6487 [6270–6653] (3) |
+| 512×12 | prefill 128, 2 threads | ms | — | 4044 [3327–4637] (3) |
+| 512×12 | prefill 128, 4 threads | ms | — | 3845 [3345–4909] (3) |
+| 512×12 | prefill 128, 8 threads | ms | — | 3947 [3383–5279] (3) |
+
+### Métricas: atómicos contra mutex (ns por token registrado)
+
+| Lectores del `/metrics` | atomic | atomic relaxed | mutex |
+|---|---:|---:|---:|
+| ninguno | 9,5 | 8,8 | 10,3 |
+| 1 cada 5 ms | 9,1 | 8,7 | 30,4 |
+| 1 sin pausa | 18,5 | 18,1 | 63,4 |
+| 2 sin pausa | 20,8 | 19,6 | 103,3 |
+
+## Corridas anteriores
 
 ## 6.2.1 Kernel por kernel
 

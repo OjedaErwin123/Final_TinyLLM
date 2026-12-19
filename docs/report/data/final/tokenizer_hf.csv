@@ -1,0 +1,6 @@
+scenario,case,backend,implementation,options,model,median,min,max,unit,runs,warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit
+tokenizer,"train 256 merges, 2.16 MB",hf-tokenizers,rust,tokenizers 0.23.3,-,1881.8463810002868,1141.00631600013,1884.638793000704,ms,3,1,2,-,-,-,-,2,521551f
+tokenizer,"train 512 merges, 2.16 MB",hf-tokenizers,rust,tokenizers 0.23.3,-,1092.1505689993865,1083.1591770001978,1137.7177450003728,ms,3,1,2,-,-,-,-,2,521551f
+tokenizer,"train 768 merges, 2.16 MB",hf-tokenizers,rust,tokenizers 0.23.3,-,1094.5764899997812,1073.4907089999979,1104.805361000217,ms,3,1,2,-,-,-,-,2,521551f
+tokenizer,encode 2.16 MB,hf-tokenizers,rust,tokenizers 0.23.3,-,1714.0481200003705,1651.3693189999685,1780.78841200022,ms,3,1,2,-,-,-,-,2,521551f
+tokenizer,"encode 2.16 MB, batch of lines",hf-tokenizers,rust,tokenizers 0.23.3,-,915.3364680005325,902.7224849996855,923.3918280006037,ms,3,1,2,-,-,-,-,2,521551f

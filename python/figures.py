@@ -2,9 +2,14 @@
 
   python python/figures.py [--data docs] [--out docs/report/fig]
 
-Cada figura lee sus datos de docs/report/data o docs/experiments/data y se guarda como PNG de
+Cada figura lee sus datos de docs/report/data/final (la corrida final del notebook 07, una sola
+sesión) y se guarda como PNG de
 página completa (6,3 pulgadas de ancho, texto de 7 a 9 pt). Colores de Okabe-Ito (seguros para
 daltónicos) y, además del color, marcadores o trazos distintos por serie.
+
+Dispersión (§6.2: "show the spread of the runs"): cada curva lleva una banda del mínimo al máximo
+de sus corridas, y el scoreboard una barra con el rango del cociente. El roofline y las líneas de
+tiempo usan medianas (sus kernels tienen la dispersión en la figura de cruces).
 """
 
 import argparse
@@ -23,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import roofline  # noqa: E402
 import scoreboard  # noqa: E402
 
+FINAL = "report/data/final"  # la corrida final del notebook 07: todas las figuras, una sesión
 WIDTH = 6.3  # pulgadas: el ancho del texto en A4 con márgenes de 2,5 cm
 T4_FLOPS, T4_BYTES = roofline.T4_FLOPS, roofline.T4_BYTES
 # Okabe-Ito
@@ -62,6 +68,18 @@ def load(path):
         return list(csv.DictReader(f))
 
 
+def mmm(r):
+    """(mediana, mínimo, máximo) de una fila de CSV."""
+    return float(r["median"]), float(r["min"]), float(r["max"])
+
+
+def curve(ax, pts, fmt, color, label=None, **kw):
+    """Una curva con su banda min–max. pts: [(x, mediana, mínimo, máximo)], ordenados por x."""
+    xs = [p[0] for p in pts]
+    ax.fill_between(xs, [p[2] for p in pts], [p[3] for p in pts], color=color, alpha=0.2, lw=0)
+    ax.plot(xs, [p[1] for p in pts], fmt, color=color, label=label, **kw)
+
+
 def save(fig, out, name):
     path = out / name
     fig.savefig(path)
@@ -82,11 +100,35 @@ def short_case(scenario, case):
     return f"{scenario} · {case}"
 
 
+def ratio_spread(ours, torch_gpu, torch_cpu):
+    """(escenario, caso, mejor mediana) → (cociente mínimo, cociente máximo), combinando los
+    extremos de nuestras corridas con los de Torch-GPU eager (S6: Hugging Face en CPU), la
+    misma referencia que scoreboard.summary."""
+    ref = {}
+    refs = [r for r in torch_gpu if r["mode"] == "eager"]
+    refs += [r for r in torch_gpu + torch_cpu if r["scenario"] == "S6"]
+    for r in refs:
+        ref[(r["scenario"], scoreboard.normalize_case(r["scenario"], r["case"]))] = mmm(r)
+    out = {}
+    for r in ours:
+        key = (r["scenario"], scoreboard.normalize_case(r["scenario"], r["case"]))
+        if key not in ref:
+            continue
+        med, lo, hi = mmm(r)
+        _, tlo, thi = ref[key]
+        if scoreboard.higher_is_better(r["unit"]):
+            out[key + (med,)] = (lo / thi, hi / tlo)
+        else:
+            out[key + (med,)] = (tlo / hi, thi / lo)
+    return out
+
+
 def fig_scoreboard(data, out):
-    d = data / "report/data"
-    ours = load(d / "s63_engine.csv") + load(d / "s63_attention.csv")
-    rows = scoreboard.summary(ours, load(d / "s63_torch_cuda.csv"), load(d / "s63_torch_cpu.csv"))
+    d = data / FINAL
+    ours = load(d / "engine.csv") + load(d / "attention.csv")
+    rows = scoreboard.summary(ours, load(d / "torch_cuda.csv"), load(d / "torch_cpu.csv"))
     rows = [r for r in rows if r[7] is not None]
+    spread = ratio_spread(ours, load(d / "torch_cuda.csv"), load(d / "torch_cpu.csv"))
     fig, ax = plt.subplots(figsize=(WIDTH, 3.6))
     y = list(range(len(rows)))[::-1]
     for yi, r in zip(y, rows):
@@ -94,6 +136,8 @@ def fig_scoreboard(data, out):
         win = ratio >= 1
         color = BLUE if win else VERMILION
         ax.plot([1, ratio], [yi, yi], color=color, lw=1, alpha=0.6)
+        lo, hi = spread.get((r[0], r[1], r[3]), (ratio, ratio))
+        ax.plot([lo, hi], [yi, yi], color=color, lw=3.2, alpha=0.35, solid_capstyle="butt")
         ax.plot(ratio, yi, "o", color=color, mfc=color if win else "white")
         ax.text(ratio * (1.15 if win else 1 / 1.15), yi, f"{ratio:.2g}×".replace(".", ","),
                 va="center", ha="left" if win else "right", fontsize=7)
@@ -102,7 +146,8 @@ def fig_scoreboard(data, out):
     ax.set_yticklabels([short_case(r[0], r[1]) for r in rows])
     log_axis(ax, "x")
     ax.set_xlim(0.05, 40)
-    ax.set_xlabel("Tiempo de Torch-GPU / nuestro tiempo   (← gana PyTorch · gana nuestro motor →)")
+    ax.set_xlabel("Tiempo de Torch-GPU / nuestro tiempo   (← gana PyTorch · gana nuestro motor →);"
+                  " barra: rango min–max")
     ax.set_title("Ganamos donde mandan el lanzamiento o el algoritmo; perdemos en cómputo puro")
     save(fig, out, "scoreboard.png")
 
@@ -115,27 +160,26 @@ KERNEL_ORDER = ["embedding", "linear_qkv", "linear_proj", "linear_fc1", "linear_
 
 
 def fig_crossover(data, out):
-    rows = load(data / "report/data/s62_kernels.csv")
-    series = defaultdict(lambda: defaultdict(dict))  # kernel -> serie -> {filas: ms}
+    rows = load(data / FINAL / "kernels.csv")
+    series = defaultdict(lambda: defaultdict(dict))  # kernel -> serie -> {filas: (ms, min, max)}
     for r in rows:
         if r["kernel"] not in KERNEL_ORDER or r["d_model"] not in ("1024", "0"):
             continue
-        n, ms = int(r["size"]), float(r["median"])
+        n, ms = int(r["size"]), mmm(r)
         if r["backend"] in ("cpu-seq", "cpu-mt"):
             key = r["backend"]
-        else:
+        else:  # la mejor implementación de GPU (naive u opt) en cada tamaño
             key = "gpu" if r["timing"] == "compute" else "gpu + PCIe"
-            ms = min(ms, series[r["kernel"]][key].get(n, float("inf")))
+            ms = min(ms, series[r["kernel"]][key].get(n, (float("inf"),)))
         series[r["kernel"]][key][n] = ms
     styles = {"cpu-seq": (GREY, "s", "-"), "cpu-mt": (BLACK, "^", "-"),
               "gpu": (BLUE, "o", "-"), "gpu + PCIe": (ORANGE, "D", "--")}
     fig, axes = plt.subplots(3, 4, figsize=(WIDTH, 5.2), sharex=True)
     for ax, kernel in zip(axes.flat, KERNEL_ORDER):
         for key, (color, marker, ls) in styles.items():
-            pts = sorted(series[kernel][key].items())
+            pts = sorted((n,) + v for n, v in series[kernel][key].items())
             if pts:
-                ax.plot([p[0] for p in pts], [p[1] for p in pts], ls, marker=marker, color=color,
-                        ms=3, label=key)
+                curve(ax, pts, ls, color, label=key, marker=marker, ms=3)
         log_axis(ax)
         ax.set_title(kernel.replace("_", " "), fontsize=8)
         ax.margins(0.06)
@@ -145,7 +189,7 @@ def fig_crossover(data, out):
         ax.set_ylabel("ms")
     handles, labels = axes.flat[1].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, bbox_to_anchor=(0.5, 1.03))
-    fig.suptitle("Kernel por kernel, d_model 1024 (sampling: filas de 1 024 logits)",
+    fig.suptitle("Kernel por kernel, d_model 1024 (sampling: filas de 1 024 logits); banda: min–max",
                  x=0.01, ha="left", y=1.07, fontsize=9)
     fig.tight_layout(h_pad=0.6, w_pad=0.4)
     save(fig, out, "cruces_kernels.png")
@@ -155,7 +199,7 @@ def fig_crossover(data, out):
 
 def fig_roofline(data, out):
     pts = [(q["kernel"], q["phase"], q["intensity"], q["gflops"] * 1e9)
-           for q in roofline.points(load(data / "report/data/s62_kernels.csv"))]
+           for q in roofline.points(load(data / FINAL / "kernels.csv"))]
     fig, ax = plt.subplots(figsize=(WIDTH, 3.4))
     ai = [0.05, 2000]
     ridge = T4_FLOPS / T4_BYTES
@@ -200,7 +244,7 @@ def by(rows, **kw):
 
 
 def fig_prefill(data, out):
-    rows = by(load(data / "report/data/s62_sweeps.csv"), scenario="prefill")
+    rows = by(load(data / FINAL / "sweeps.csv"), scenario="prefill")
     fig, ax = plt.subplots(figsize=(WIDTH, 3.0))
     lines = [("trained", "gpu", BLUE, "o", "-", "GPU, entrenado (d 256)"),
              ("scale_512x12", "gpu", SKY, "o", "-", "GPU, 512×12"),
@@ -208,32 +252,32 @@ def fig_prefill(data, out):
              ("trained", "cpu-mt", BLACK, "^", "--", "CPU-mt, entrenado"),
              ("scale_512x12", "cpu-mt", GREY, "^", "--", "CPU-mt, 512×12")]
     for model, backend, color, marker, ls, label in lines:
-        pts = sorted((int(r["case"].split()[1]), float(r["median"]))
+        pts = sorted((int(r["case"].split()[1]),) + mmm(r)
                      for r in by(rows, model=model, backend=backend))
-        ax.plot([p[0] for p in pts], [p[1] for p in pts], ls, marker=marker, color=color)
-        ax.annotate(label, pts[-1], textcoords="offset points", xytext=(5, -2), fontsize=7,
+        curve(ax, pts, ls, color, marker=marker)
+        ax.annotate(label, pts[-1][:2], textcoords="offset points", xytext=(5, -2), fontsize=7,
                     color=color)
     log_axis(ax)
     ax.set_xlim(20, 9000)
     ax.set_xlabel("Tokens del prompt")
     ax.set_ylabel("ms al primer token")
-    ax.set_title("Prefill: la GPU va 100–280× delante de CPU-mt y crece casi lineal con el prompt")
+    ax.set_title("Prefill: la GPU va 110–290× delante de CPU-mt y crece casi lineal con el prompt")
     save(fig, out, "prefill.png")
 
 
 def fig_decode(data, out):
-    rows = by(load(data / "report/data/s62_sweeps.csv"), scenario="decode", backend="gpu")
+    rows = by(load(data / FINAL / "sweeps.csv"), scenario="decode", backend="gpu")
     fig, ax = plt.subplots(figsize=(WIDTH, 3.0))
     lines = [("scale_1024x12", "no cache", VERMILION, "x", "--", "sin KV cache", 0),
              ("scale_1024x12", "kv cache", BLUE, "o", "-", "KV cache, sin ventana", 4),
              ("scale_1024x12_w512", "kv cache", GREEN, "s", "-", "KV cache, ventana 512", -3),
              ("scale_1024x12_w128", "kv cache", PURPLE, "^", "-", "KV cache, ventana 128", -10)]
     for model, kind, color, marker, ls, label, dy in lines:
-        pts = sorted((int(r["case"].split()[1].rstrip(",")), float(r["median"]))
+        pts = sorted((int(r["case"].split()[1].rstrip(",")),) + mmm(r)
                      for r in by(rows, model=model) if r["case"].endswith(kind))
-        ax.plot([p[0] for p in pts], [p[1] for p in pts], ls, marker=marker, color=color)
-        ax.annotate(label, pts[-1], textcoords="offset points", xytext=(5, dy - 2), fontsize=7,
-                    color=color)
+        curve(ax, pts, ls, color, marker=marker)
+        ax.annotate(label, pts[-1][:2], textcoords="offset points", xytext=(5, dy - 2),
+                    fontsize=7, color=color)
     log_axis(ax)
     ax.set_xlim(25, 9000)
     ax.margins(y=0.12)
@@ -244,22 +288,22 @@ def fig_decode(data, out):
 
 
 def fig_batching(data, out):
-    s62 = by(load(data / "report/data/s62_sweeps.csv"), scenario="batching")
-    e9 = by(load(data / "experiments/data/exp009_v1_sweeps.csv"), scenario="batching")
+    rows = by(load(data / FINAL / "sweeps.csv"), scenario="batching")
+    e9 = by(rows, backend="gpu")
     fig, ax = plt.subplots(figsize=(WIDTH, 2.9))
 
     def pts(rows):
-        return sorted((int(r["case"].split()[2].rstrip(",")), float(r["median"])) for r in rows)
+        return sorted((int(r["case"].split()[2].rstrip(",")),) + mmm(r) for r in rows)
 
     lines = [(pts([r for r in e9 if "sampler=gpu" in r["options"]]), BLUE, "o", "-",
-              "GPU, sampling en GPU (EXP-009)"),
+              "GPU, sampling en GPU"),
              (pts([r for r in e9 if "sampler=gpu" not in r["options"]]), SKY, "o", "--",
-              "GPU, sampling en CPU (EXP-009)"),
-             (pts(by(s62, backend="cpu-mt")), BLACK, "^", "-", "CPU-mt (§6.2.4)"),
-             (pts(by(s62, backend="cpu-seq")), GREY, "s", "-", "cpu-seq (§6.2.4)")]
+              "GPU, sampling en CPU"),
+             (pts(by(rows, backend="cpu-mt")), BLACK, "^", "-", "CPU-mt"),
+             (pts(by(rows, backend="cpu-seq")), GREY, "s", "-", "cpu-seq")]
     for p, color, marker, ls, label in lines:
-        ax.plot([x for x, _ in p], [y for _, y in p], ls, marker=marker, color=color)
-        ax.annotate(label, p[-1], textcoords="offset points", xytext=(5, -2), fontsize=7,
+        curve(ax, p, ls, color, marker=marker)
+        ax.annotate(label, p[-1][:2], textcoords="offset points", xytext=(5, -2), fontsize=7,
                     color=color)
     log_axis(ax)
     ax.set_xticks([1, 4, 16, 64])
@@ -271,15 +315,15 @@ def fig_batching(data, out):
 
 
 def fig_latency(data, out):
-    rows = by(load(data / "experiments/data/exp009_v1_sweeps.csv"), scenario="concurrency")
+    rows = by(load(data / FINAL / "sweeps.csv"), scenario="concurrency", backend="gpu")
     fig, ax = plt.subplots(figsize=(WIDTH, 2.8))
     for sampler, color, label in (("cpu", SKY, "sampling en CPU"), ("gpu", BLUE, "sampling en GPU")):
         rs = [r for r in rows if ("sampler=gpu" in r["options"]) == (sampler == "gpu")]
         for pct, ls, marker in (("p50", "-", "o"), ("p95", "--", "v")):
-            p = sorted((int(r["case"].split()[0]), float(r["median"]))
+            p = sorted((int(r["case"].split()[0]),) + mmm(r)
                        for r in rs if r["case"].endswith(f"latency {pct}"))
-            ax.plot([x for x, _ in p], [y for _, y in p], ls, marker=marker, color=color)
-            ax.annotate(f"{label}, {pct}", p[-1], textcoords="offset points",
+            curve(ax, p, ls, color, marker=marker)
+            ax.annotate(f"{label}, {pct}", p[-1][:2], textcoords="offset points",
                         xytext=(5, 4 if pct == "p95" else -6), fontsize=7, color=color)
     ax.set_xscale("log")
     ax.set_xticks([1, 4, 16])
@@ -289,23 +333,24 @@ def fig_latency(data, out):
     ax.set_xlabel("Clientes concurrentes (servidor de 16 slots, 4 requests cada uno)")
     ax.set_ylabel("Latencia por request (ms)")
     ax.set_ylim(0, 250)
-    ax.set_title("Con 16 clientes, el sampling en GPU baja la latencia de 185 a 102 ms")
+    ax.set_title("Con 16 clientes, el sampling en GPU baja la latencia de 169 a 100 ms")
     save(fig, out, "latencia.png")
 
 
 def fig_threads(data, out):
-    rows = by(load(data / "report/data/s62_threads.csv"), scenario="threads")
+    rows = by(load(data / FINAL / "sweeps.csv"), scenario="threads")
     fig, ax = plt.subplots(figsize=(WIDTH, 2.8))
     cases = [("trained", "prefill 256", BLUE, "o", "prefill 256, entrenado"),
              ("trained", "decode, context 256", VERMILION, "s", "decode, entrenado"),
              ("scale_512x12", "prefill 128", GREEN, "^", "prefill 128, 512×12")]
     for model, prefix, color, marker, label in cases:
         rs = [r for r in rows if r["model"] == model and r["case"].startswith(prefix)]
-        seq = float(next(r["median"] for r in rs if r["backend"] == "cpu-seq"))
-        p = sorted((int(r["threads"]), seq / float(r["median"])) for r in rs
-                   if r["backend"] == "cpu-mt")
-        ax.plot([x for x, _ in p], [y for _, y in p], "-", marker=marker, color=color)
-        ax.annotate(label, p[-1], textcoords="offset points", xytext=(5, -2), fontsize=7,
+        seq, seq_lo, seq_hi = mmm(next(r for r in rs if r["backend"] == "cpu-seq"))
+        # Aceleración = cpu-seq / cpu-mt; su rango cruza los extremos de las dos mediciones.
+        p = sorted((int(r["threads"]), seq / mmm(r)[0], seq_lo / mmm(r)[2], seq_hi / mmm(r)[1])
+                   for r in rs if r["backend"] == "cpu-mt")
+        curve(ax, p, "-", color, marker=marker)
+        ax.annotate(label, p[-1][:2], textcoords="offset points", xytext=(5, -2), fontsize=7,
                     color=color)
     ax.axhline(1, color=GREY, lw=0.8)
     ax.axvline(2, color=GREY, lw=0.8, ls=":")
@@ -318,29 +363,28 @@ def fig_threads(data, out):
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:.1f}".replace(".", ",")))
     ax.set_xlabel("Hilos de CPU-mt")
     ax.set_ylabel("Aceleración sobre cpu-seq")
-    ax.set_title("CPU-mt en Colab: 1,8× en el prefill con 2 hilos; más hilos hunden el decode")
+    ax.set_title("CPU-mt en Colab: 1,7× en el prefill con 2 hilos; con más hilos el decode pierde lo ganado")
     save(fig, out, "hilos.png")
 
 
 def fig_attention(data, out):
-    d = data / "report/data"
-    ours = load(d / "s63_attention.csv")
-    torch = [r for r in load(d / "s63_torch_cuda.csv") if r["scenario"] == "S4"]
+    d = data / FINAL
+    ours = load(d / "attention.csv")
+    torch = [r for r in load(d / "torch_cuda.csv") if r["scenario"] == "S4"]
     fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.8), sharey=True)
     impl = [("-", GREY, "s", "naive"), ("warp_reductions", BLACK, "^", "softmax por warp"),
             ("fused_attention,attn_br=16,attn_bc=32", BLUE, "o", "fusionada (opt)")]
     for ax, kind, title in ((axes[0], "full causal", "Causal completa"),
                             (axes[1], "window 128", "Ventana de 128")):
         for opts, color, marker, label in impl:
-            p = sorted((int(r["case"].split()[1].rstrip(",")), float(r["median"]))
+            p = sorted((int(r["case"].split()[1].rstrip(",")),) + mmm(r)
                        for r in ours if r["options"] == opts and r["case"].endswith(kind))
-            ax.plot([x for x, _ in p], [y for _, y in p], "-", marker=marker, color=color,
-                    label=label)
+            curve(ax, p, "-", color, label=label, marker=marker)
         for mode, ls in (("eager", "--"), ("compiled", ":")):
-            p = sorted((int(r["case"].split()[1].rstrip(",")), float(r["median"]))
+            p = sorted((int(r["case"].split()[1].rstrip(",")),) + mmm(r)
                        for r in torch if r["mode"] == mode and r["case"].endswith(kind))
-            ax.plot([x for x, _ in p], [y for _, y in p], ls, marker="D", color=ORANGE, ms=3.5,
-                    label=f"PyTorch {'eager' if mode == 'eager' else 'compilado'}")
+            curve(ax, p, ls, ORANGE, label=f"PyTorch {'eager' if mode == 'eager' else 'compilado'}",
+                  marker="D", ms=3.5)
         log_axis(ax)
         ax.set_xticks([512, 1024, 2048])
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:.0f}"))
@@ -362,7 +406,7 @@ NVTX_COLORS = {"prefill": GREEN, "decode": BLUE, "sample": VERMILION, "tokenize"
 
 
 def fig_timelines(data, out):
-    d = data / "report/data/timelines"
+    d = data / FINAL / "timelines"
     panels = [("serve_1_decode.csv", "Nuestro motor, 1 request (decode + sample)"),
               ("serve_16_decode.csv", "Nuestro motor, batch de 16 (sampling en CPU)"),
               ("torch_eager_step.csv", "PyTorch eager, S1"),
