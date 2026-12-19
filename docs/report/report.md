@@ -60,7 +60,7 @@ S7 (254–888 tokens/s); no se usa para conclusiones.
 ## Veredicto
 
 - **Ganamos donde el costo es lanzar kernels o donde el algoritmo hace menos trabajo.** En el decode
-  del modelo entrenado (S1, 7–9×) PyTorch pasa el 89 % de cada paso con la GPU vacía, despachando
+  del modelo entrenado (S1, 7–9× en esta sesión y hasta 12× en la anterior) PyTorch pasa el 89 % de cada paso con la GPU vacía, despachando
   operaciones desde Python; nuestro motor lanza ~105 kernels desde C++ y la GPU trabaja el 78 % del
   paso. Con la ventana de 128 (S4), nuestra atención fusionada salta los bloques fuera de la ventana y
   hace 16× menos trabajo que `scaled_dot_product_attention` con máscara.
@@ -105,6 +105,36 @@ banda sombreada de cada curva va del mínimo al máximo de esas corridas, y en e
 gruesa es el rango del cociente: el cociente mínimo combina nuestro peor tiempo con el mejor de
 PyTorch, y el máximo, al revés. Las tablas de la corrida final en el anexo C (scoreboard y §6.2) dan el
 mínimo y el máximo de cada mediana entre corchetes.
+
+**Repetición entre sesiones.** Esa dispersión es la de dentro de una sesión. Para ver cuánto cambia
+de una sesión a otra, el scoreboard se midió dos veces con el mismo código `opt`: en la corrida
+`5f2335a` (17 de diciembre, anexo C) y en la final. S7 queda fuera porque entre las dos cambió el
+código (EXP-009).
+
+| Caso | Nuestro: `5f2335a` → final | Cambio | Torch-GPU: `5f2335a` → final | Cambio | Cociente: `5f2335a` → final |
+|---|---:|---:|---:|---:|---:|
+| S1, contexto 32 | 0,540 → 0,540 | 0 % | 6,52 → 4,82 | −26 % | 12,08× → 8,93× |
+| S1, contexto 256 | 0,703 → 0,703 | 0 % | 6,22 → 4,79 | −23 % | 8,85× → 6,81× |
+| S2, batch 1 | 7,67 → 7,48 | −3 % | 9,47 → 9,27 | −2 % | 1,23× → 1,24× |
+| S2, batch 16 | 38,05 → 35,98 | −5 % | 47,30 → 44,31 | −6 % | 1,24× → 1,23× |
+| S3, 512 tokens | 231,3 → 224,1 | −3 % | 64,34 → 53,48 | −17 % | 0,28× → 0,24× |
+| S3, 2 048 tokens | 1 126,1 → 1 093,2 | −3 % | 314,2 → 262,5 | −16 % | 0,28× → 0,24× |
+| S4, N 2 048 causal | 21,60 → 21,52 | 0 % | 3,27 → 4,81 | +47 % | 0,15× → 0,22× |
+| S4, N 2 048 ventana 128 | 3,72 → 3,72 | 0 % | 7,15 → 8,74 | +22 % | 1,92× → 2,35× |
+| S5, batch 1 | 0,063 → 0,052 | −17 % | 0,368 → 0,368 | 0 % | 5,88× → 7,07× |
+| S5, batch 64 | 0,183 → 0,183 | 0 % | 0,383 → 0,355 | −7 % | 2,10× → 1,94× |
+| S6, entrenar BPE | 258,3 → 253,8 | −2 % | 1 711,6 → 1 086,7 | −37 % | 6,63× → 4,28× |
+
+Nuestros tiempos se repiten dentro del 6 %; la excepción es S5 con batch 1 (de 63 a 52 µs, en la
+CPU). Los de PyTorch cambian hasta un 47 %, así que los cocientes valen como un rango:
+
+- S1: entre 8,9× y 12,1× con contexto 32, y entre 6,8× y 8,9× con 256;
+- S3: entre 0,24× y 0,28×;
+- S4 causal con N = 2 048: entre 0,15× y 0,22×;
+- S6: entre 4,3× y 6,6×.
+
+En ningún caso cambia de lado quién gana. La corrida final tampoco se eligió por sus resultados: se
+fijó como la del informe antes de correrla, y bajó los cocientes de S1 y de S6.
 
 # Diseño
 
