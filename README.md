@@ -105,7 +105,7 @@ El CI de GitHub corre el build de CPU, el de ThreadSanitizer y `clang-format` en
 | `05_mediciones` | Mediciones de §6.2 |
 | `06_perfil` | nsys y ncu |
 | **`07_reproducir_todo`** | **Todo en una sesión: compila, tests, mismas salidas, scoreboard, §6.2, perfil, tablas, figuras y `report.pdf`** |
-| `08_demo` | La demo de 3 minutos, con el guion en `docs/demo/guion.md` |
+| `08_demo` | La demo de 3 minutos: varios clientes a la vez con las métricas en vivo |
 
 ## Datos y pesos
 
