@@ -111,14 +111,25 @@ El CI de GitHub corre el build de CPU, el de ThreadSanitizer y `clang-format` en
 
 - **En el repositorio:** el corpus (*Don Quijote*, Gutenberg #2000, limpiado con
   `python/clean_corpus.py`) y el tokenizer entrenado (`data/tokenizer.txt`, 768 merges).
-- **En Google Drive:** los pesos (`weights.bin`, `model.pt`) y las salidas de referencia
-  (`reference.json`), en `MyDrive/TinyLLM/export/<nombre>`. Son demasiado grandes para git: el modelo
-  1024×12 ocupa 618 MB.
-- **Cómo se regeneran:** el modelo entrenado, con el notebook 01; los de escala, con el notebook 02
-  (`export.py --random --seed 0`).
-- **Verificación:** `configs/models.json` guarda el hash de cada archivo, y cada notebook los compara
-  antes de correr.
+- **En el release [`v1.0`](https://github.com/OjedaErwin123/Final_TinyLLM/releases/tag/v1.0):** dos
+  zip con `weights.bin`, `model.pt` y `reference.json`. `trained.zip` trae el modelo entrenado
+  (5,08 M parámetros, EXP-002) y `test_256x2_w100.zip` el modelo de prueba de la ventana deslizante.
+- **Los modelos de escala** (`scale_*`, de 158 a 618 MB cada uno) tienen pesos aleatorios y no se
+  adjuntan: se regeneran con el notebook 02 (`export.py --random --seed 0`).
+- **Verificación:** `configs/models.json` guarda el hash de `weights.bin` y de `reference.json` de
+  cada modelo, y cada notebook los compara antes de correr. Si una versión distinta de PyTorch
+  cambiara los pesos aleatorios, el notebook lo avisa.
 - **Qué es cada modelo y para qué sirve:** [`docs/models.md`](docs/models.md).
+
+**Para reproducir el informe desde cero en Colab:**
+1. Descomprimir los dos zip del release en `MyDrive/TinyLLM/export/`, para que queden
+   `export/trained/` y `export/test_256x2_w100/`.
+2. Correr el notebook 02 para generar los modelos de escala.
+3. Correr el notebook 07. Clona el repositorio, compila, corre los tests, recalcula la referencia de
+   PyTorch, mide todo, regenera las tablas y figuras y arma `report.pdf`.
+
+El modelo entrenado también se puede volver a entrenar con el notebook 01, pero el resultado no
+tiene por qué ser idéntico bit a bit, y sus hashes no coincidirían con los registrados.
 
 ## Cómo se trabajó
 
