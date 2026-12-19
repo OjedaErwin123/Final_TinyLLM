@@ -21,6 +21,19 @@ correctitud, las mediciones de §6.2, el scoreboard de §6.3, el análisis de §
 log de experimentos, el registro de problemas y decisiones, los datos completos, los ADR y los
 comandos.
 
+## Demo
+
+[`demo.mp4`](https://github.com/OjedaErwin123/Final_TinyLLM/releases/download/v1.0/demo.mp4), en el
+release `v1.0`: 3 minutos del servidor sirviendo el modelo entrenado en una T4, con
+`notebooks/08_demo.ipynb`.
+
+- **Fases:** 1, 4, 16 y 64 clientes en bucle cerrado, 30 s cada una.
+- **Métricas en vivo** cada segundo: tokens/s, requests en vuelo, cola, batch medio y latencias p50
+  y p95.
+- **Prompts propios** escritos en vivo, que entran al batch en medio de la carga.
+- **Resultado:** con 64 clientes, el servidor saca 9,3× más tokens/s que con uno (14 398 contra
+  1 554). A cambio, la latencia de cada respuesta pasa de 40 a 284 ms.
+
 ## Resultados
 
 Corrida completa del notebook 07 sobre el commit `521551f`: una sola sesión de Colab con una Tesla
