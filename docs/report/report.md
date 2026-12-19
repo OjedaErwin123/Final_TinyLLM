@@ -16,7 +16,7 @@ significa que gana nuestro motor (en S7, que son tokens/s, nuestro / Torch).
 
 ![Scoreboard: Torch-GPU / nuestro en cada caso de S1–S7. Mediana de 10 corridas después de 3 (S7: 5
 después de 1; S6: 3 después de 1). S6 compara con Hugging Face tokenizers en la CPU, que es lo que
-pide el enunciado. Datos: `data/s63_*`.](fig/scoreboard.png)
+pide el enunciado. La barra gruesa es el rango min–max del cociente. Datos: `data/s63_*`.](fig/scoreboard.png)
 
 | Escenario | Caso | Nuestro mejor | Torch-GPU | Torch compilado | Torch-GPU / nuestro |
 |---|---|---:|---:|---:|---:|
@@ -68,6 +68,45 @@ sesión).
 - **El servidor (S7, 2×; ~3× con el sampling en GPU)** gana por el batching continuo y por S1: su
   cuello de botella, el sampling en CPU, apareció en la línea de tiempo de nsys y se arregló con
   EXP-009.
+
+## Entorno de las mediciones
+
+Todas las tablas y figuras se midieron en Colab con el mismo tipo de máquina. La primera tabla dice
+con qué; la segunda, en qué sesión se midió cada tabla y figura. Los CSV de `docs/report/data/`
+repiten la GPU, la versión de CUDA, la CPU y el commit en cada fila.
+
+| Componente | Valor |
+|---|---|
+| GPU | Tesla T4, 15 360 MiB, compute capability 7.5 |
+| Driver NVIDIA | 580.82.07 (`nvidia-smi`); el driver soporta CUDA 13.0 |
+| CUDA | 13.0 (nvcc 13.0.88), build Release |
+| Compilador | g++ 13.3.0, CMake 3.31 |
+| CPU | Intel Xeon @ 2,00 GHz, 2 vCPU = 1 núcleo físico con 2 hilos (`lscpu`) |
+| PyTorch | 2.14.1+cu130, Python 3.13 |
+| Hugging Face tokenizers | 0.23.3 |
+
+La columna `driver` de los CSV dice 13.0: es la versión de CUDA que soporta el driver
+(`cudaDriverGetVersion`), no el número del driver NVIDIA, que es 580.82.07.
+
+| Sesión (commit) | Qué se midió | Dónde aparece |
+|---|---|---|
+| `5f2335a` | Scoreboard S1–S7 y golden contra la referencia recalculada | Scoreboard, tabla principal, correctitud, S4 (atención) |
+| `56012c0` | Kernel por kernel (§6.2.1) | Cruces, roofline |
+| `2be948f` | Prefill, decode, batching en CPU y concurrencia (§6.2.2–6.2.4, 6.2.6) | Prefill, decode, tabla principal (¹) |
+| `1e1ee21` | Tokenizer (§6.2.5) y métricas con atómicos o mutex | Tablas del tokenizer y de las métricas |
+| `3366de2` | EXP-009: los dos samplers del servidor | Batching en GPU, latencia |
+| `df4c55f` | Barrido de 1, 2, 4 y 8 hilos | Hilos |
+| `141d376` | Perfiles de nsys y ncu (`opt`) | Líneas de tiempo, reparto de nsys, ncu |
+
+Las sesiones son corridas distintas, con su propia VM y su propio reloj de GPU. Por eso solo se
+comparan números de la misma sesión (sección 8), y cada pie de figura dice de qué sesión son sus
+datos.
+
+**Dispersión:** cada número es la mediana de las corridas indicadas en su tabla. En las figuras, la
+banda sombreada de cada curva va del mínimo al máximo de esas corridas, y en el scoreboard la barra
+gruesa es el rango del cociente: el cociente mínimo combina nuestro peor tiempo con el mejor de
+PyTorch, y el máximo, al revés. La tabla completa del scoreboard (anexo C) da el mínimo y el máximo
+de cada mediana; los de §6.2 están en las columnas `min` y `max` de los CSV de `docs/report/data/`.
 
 # Diseño
 
@@ -264,7 +303,7 @@ por cliente, con el sampling en CPU y en GPU (EXP-009, misma sesión, 5 corridas
 
 ![Roofline de la T4 (8,1 TFLOP/s FP32, 320 GB/s): los kernels principales con d_model 1024, en el
 prefill (2 048 filas) y en el decode (1 fila). Intensidad con los bytes mínimos de DRAM; tiempo, la
-mejor versión de GPU de `bench_kernels` (solo el kernel). Datos: `data/roofline.csv`.](fig/roofline.png)
+mejor versión de GPU de `bench_kernels` (solo el kernel), sesión `56012c0`. Datos: `data/roofline.csv`.](fig/roofline.png)
 
 | Kernel | Fase | FLOP/byte | GFLOP/s | Techo | % del techo |
 |---|---|---:|---:|---|---:|
@@ -340,7 +379,7 @@ Misma sesión que el scoreboard, mediana de 10.](fig/atencion.png)
 
 ![Línea de tiempo de nsys, ventanas de 8 ms: nuestro motor con 1 request y con un batch de 16 (antes
 de EXP-009), y S1 de PyTorch en eager y compilado. Bajo el perfilador todo va más lento (cada
-lanzamiento tarda 6,7 µs): los huecos son una cota superior. Datos:
+lanzamiento tarda 6,7 µs): los huecos son una cota superior. Sesión `141d376`. Datos:
 `data/timelines/*.csv`.](fig/lineas_de_tiempo.png)
 
 - **Donde gana PyTorch (S3, S4 causal) tiene lo que nos falta:** cuBLAS para la GEMM (2,3 TFLOP/s en el
@@ -370,7 +409,7 @@ lanzamiento tarda 6,7 µs): los huecos son una cota superior. Datos:
   2 048 tokens del modelo 1024×12 la GPU tarda 1,1 s; la CPU no se midió (minutos por corrida).
 ![Kernel por kernel (§6.2.1): tiempo según las filas con d_model 1024, en cpu-seq, cpu-mt (2 hilos) y
 GPU, midiendo solo el kernel o con las copias PCIe de las activaciones. Mediana de 10 corridas (3 en
-CPU si pasan de 1 s). Datos: `data/s62_kernels.csv`; los cruces, en el anexo C.](fig/cruces_kernels.png)
+CPU si pasan de 1 s), sesión `56012c0`. Datos: `data/s62_kernels.csv`; los cruces, en el anexo C.](fig/cruces_kernels.png)
 
 - **Lo que no gana en la GPU:** los kernels elemento a elemento si hay que copiar los datos (el motor
   no los copia), el encode BPE y el sampling de 1 fila.
@@ -379,7 +418,8 @@ CPU si pasan de 1 s). Datos: `data/s62_kernels.csv`; los cruces, en el anexo C.]
   esperando latencia; el decode, 1,5×; con 4 y 8 hilos el decode empeora.
 
 ![Aceleración de CPU-mt sobre cpu-seq según los hilos (lscpu: 1 núcleo, 2 hilos por núcleo). Mediana
-de 10 corridas (3 si pasan de 1 s). Datos: `data/s62_threads.csv`.](fig/hilos.png)
+de 10 corridas (3 si pasan de 1 s), sesión `df4c55f`; la banda cruza los extremos de cpu-seq y de
+cpu-mt. Datos: `data/s62_threads.csv`.](fig/hilos.png)
 
 ## Tokenizer y servidor (pregunta 7)
 
