@@ -1,0 +1,19 @@
+scenario,case,backend,implementation,options,model,median,min,max,unit,runs,warmup,threads,gpu,driver,cuda,cpu,cpu_threads,commit
+S4,"N 512, full causal",gpu,naive,"-",-,8.32902,7.23696,8.34157,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 512, full causal",gpu,opt,"warp_reductions",-,5.94533,5.94112,5.9568,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 512, full causal",gpu,opt,"fused_attention,attn_br=16,attn_bc=32",-,1.83926,1.81219,1.8591,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 512, window 128",gpu,naive,"-",-,2.80637,2.79917,2.8185,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 512, window 128",gpu,opt,"warp_reductions",-,2.59269,2.47293,2.63136,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 512, window 128",gpu,opt,"fused_attention,attn_br=16,attn_bc=32",-,0.883712,0.872256,0.892928,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 1024, full causal",gpu,naive,"-",-,23.7135,23.2124,25.1412,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 1024, full causal",gpu,opt,"warp_reductions",-,21.809,21.3534,22.7246,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 1024, full causal",gpu,opt,"fused_attention,attn_br=16,attn_bc=32",-,5.91328,5.81069,6.27277,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 1024, window 128",gpu,naive,"-",-,5.63054,5.29123,5.95555,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 1024, window 128",gpu,opt,"warp_reductions",-,5.55206,5.48045,5.6224,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 1024, window 128",gpu,opt,"fused_attention,attn_br=16,attn_bc=32",-,1.8036,1.79542,1.81338,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 2048, full causal",gpu,naive,"-",-,110.911,108.69,114.395,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 2048, full causal",gpu,opt,"warp_reductions",-,100.764,98.3106,103.91,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 2048, full causal",gpu,opt,"fused_attention,attn_br=16,attn_bc=32",-,21.5219,21.254,22.555,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 2048, window 128",gpu,naive,"-",-,12.9547,12.1631,13.03,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 2048, window 128",gpu,opt,"warp_reductions",-,11.5205,11.4004,11.6404,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
+S4,"N 2048, window 128",gpu,opt,"fused_attention,attn_br=16,attn_bc=32",-,3.72453,3.69312,3.78624,ms,10,3,1,"Tesla T4",13.0,13.0,-,-,521551f
