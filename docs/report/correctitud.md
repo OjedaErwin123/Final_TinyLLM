@@ -10,6 +10,20 @@ hace el prefill de cada prompt y compara:
 - **Tokens greedy:** deben coincidir todos. El motor genera con su KV cache (decode), así que esto
   valida también el camino de decode, no solo el prefill.
 
+## Corrida final (notebook 07, commit `521551f`)
+
+En la sesión de la corrida final, antes de medir:
+- **Tests:** pasaron los 428 de la suite en la T4, compilada con nvcc. El golden del modelo de escala
+  se corrió solo en GPU, porque en cpu-seq tarda minutos.
+- **compute-sanitizer:** sin errores en los 8 tests de kernels.
+- **Referencia:** `export.py` la recalculó en la misma sesión. Los tres `weights.bin` que escribió
+  fueron idénticos byte a byte a los de Drive.
+- **Golden:** pasaron contra esa referencia. El error máximo fue 9,5·10⁻⁶ en cpu-seq, cpu-mt (2
+  hilos) y GPU, con el modelo entrenado. Con el de ventana fue 6,6·10⁻⁷. Todos los tokens greedy
+  coinciden.
+
+Las secciones siguientes son las validaciones de cada backend al implementarlo, con sus sesiones.
+
 ## Motor cpu-seq (issue #18)
 
 Colab, entorno de CPU, build Release, FP32. Error absoluto máximo y error relativo máximo,

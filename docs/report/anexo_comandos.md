@@ -58,15 +58,16 @@ de calentamientos, los hilos, la GPU, el driver, la versión de CUDA, la CPU y e
 
 | Archivo | Contenido |
 |---|---|
-| `docs/report/data/s63_*` | Scoreboard final (commit `5f2335a`) |
+| `docs/report/data/final/` | Corrida final del notebook 07 (`521551f`): scoreboard (`engine`, `attention`, `torch_*`), §6.2 (`kernels`, `sweeps`, `tokenizer_hf`, `metrics`, `lscpu.txt`), perfil (`breakdown.md`, `ncu_*.txt`, `timelines/`), roofline y reloj (`gpu.txt`). Las tablas y figuras del cuerpo salen de aquí |
+| `docs/report/data/s63_*` | Scoreboard anterior (commit `5f2335a`) |
 | `docs/report/data/s62_kernels.csv` | §6.2.1, kernel por kernel (`56012c0`) |
 | `docs/report/data/s62_sweeps.csv` | §6.2.2–6.2.4 y 6.2.6 (`2be948f`) |
 | `docs/report/data/s62_tokenizer*.csv` | §6.2.5, tokenizer y Hugging Face (`1e1ee21`) |
 | `docs/report/data/s62_threads.csv`, `s62_threads_lscpu.txt` | Barrido de hilos (`df4c55f`) |
 | `docs/report/data/s62_metrics*.csv` | Métricas con atómicos y mutex |
 | `docs/report/data/perfil_141d376/` | Reparto de nsys y salidas de ncu |
-| `docs/report/data/timelines/` | Ventanas de las líneas de tiempo |
-| `docs/report/data/roofline.csv` | Roofline |
+| `docs/report/data/timelines/` | Ventanas de las líneas de tiempo de `141d376` |
+| `docs/report/data/roofline.csv` | Roofline de `56012c0` |
 | `docs/experiments/data/exp00N_*` | Cada intento de cada experimento |
 | `*_gpu.txt` | Reloj, temperatura y potencia de la GPU antes y después de cada corrida |
 
