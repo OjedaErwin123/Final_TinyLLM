@@ -20,6 +20,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON && cmake --build bu
 | `04_experimento` | Un experimento de optimización: correctitud en la T4, sanitizer y medición |
 | `05_mediciones` | Las mediciones de §6.2: kernel por kernel, barridos y barrido de hilos |
 | `06_perfil` | nsys (1 request, batch de 16, S3, PyTorch) y ncu |
+| `07_reproducir_todo` | Todo junto en una sesión: compilar, tests, mismas salidas, scoreboard, §6.2, perfil, tablas, figuras y `report.pdf` |
 
 Todos guardan los resultados en la sesión, comprueban el espacio de Drive, copian a
 `MyDrive/TinyLLM/results/<commit>/` y descargan un zip.
